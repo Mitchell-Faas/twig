@@ -208,7 +208,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
     /**
      * Pause dimming: the window holds FLAG_KEEP_SCREEN_ON for the whole session, so a video left
      * paused used to sit at full brightness forever. Once playback is paused it goes in two steps:
-     * after the system's own screen-off timeout the window drops to [DIM_BRIGHTNESS] (still awake,
+     * after the system's own screen-off timeout the window drops to [DIM_BRIGHTNESS] at most (still awake,
      * just dark), and after [SCREEN_OFF_DELAY] FLAG_KEEP_SCREEN_ON is dropped as well, so a video
      * paused and forgotten lets the screen go off like any other app. Any touch or key press
      * restores both, along with [userBrightness] — BRIGHTNESS_OVERRIDE_NONE (follow the system)
@@ -229,7 +229,8 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
     }
     private val dimRunnable = Runnable {
         dimmed = true
-        setWindowBrightness(DIM_BRIGHTNESS)
+        // In a dark room the screen may already be darker than that.
+        setWindowBrightness(minOf(DIM_BRIGHTNESS, screenBrightness()))
     }
     private val screenOffRunnable = Runnable {
         keepOn = false
@@ -931,10 +932,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
                         else -> Gesture.VOL
                     }
                     gestureStartPos = player?.takeIf { prepared }?.currentPosition?.toInt() ?: 0
-                    gestureStartBright = window.attributes.screenBrightness.takeIf { it >= 0f }
-                        ?: runCatching {
-                            Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f
-                        }.getOrDefault(0.5f)
+                    gestureStartBright = screenBrightness()
                     gestureStartVol = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
                 }
                 when (gesture) {
@@ -1677,6 +1675,12 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
     }
 
     // ---- Screen dimming while paused ----
+
+    /** The brightness on screen now: this window's own, or else the system's. */
+    private fun screenBrightness(): Float = window.attributes.screenBrightness.takeIf { it >= 0f }
+        ?: runCatching {
+            Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f
+        }.getOrDefault(0.5f)
 
     private fun setWindowBrightness(v: Float) {
         window.attributes = window.attributes.apply { screenBrightness = v }
