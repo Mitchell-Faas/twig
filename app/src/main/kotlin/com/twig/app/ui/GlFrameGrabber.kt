@@ -96,6 +96,11 @@ object GlFrameGrabber {
                     // so onVideoSizeChanged never fires either — you need a Surface to get the size callback, but you
                     // need the size to build the Surface; the previous version was stuck in this deadlock.
                     override fun onTracksChanged(tracks: Tracks) {
+                        // Nothing this device can decode: there will be neither a frame nor an error, so don't sit out the timeout.
+                        if (!tracks.isEmpty && !tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) {
+                            latch.countDown()
+                            return
+                        }
                         val g = gl ?: return
                         if (g.hasSurface()) return
                         val videoGroup = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO } ?: return

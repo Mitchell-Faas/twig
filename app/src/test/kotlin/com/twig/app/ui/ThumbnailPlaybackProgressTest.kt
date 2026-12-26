@@ -143,6 +143,17 @@ class ThumbnailPlaybackProgressTest {
         assertTrue(compactIcon.layoutParams.height < largeWidth)
     }
 
+    @Test fun `recycled rows and cells give up a thumbnail that is still pending`() {
+        for (grid in listOf(0, 1)) {
+            val adapter = adapter(grid = grid)
+            adapter.submitList(listOf(node(video.copy(path = "/missing/pending$grid.mp4"))))
+            val holder = bind(adapter)
+            assertNotNull("waiting for its thumbnail", image(holder, grid).tag)
+            adapter.onViewRecycled(holder)
+            assertNull(image(holder, grid).tag)
+        }
+    }
+
     @Test fun `one and a half dp bar follows the actual fit-center thumbnail instead of the letterbox`() {
         val view = ThumbnailImageView(parent.context).apply {
             setBackgroundColor(Color.MAGENTA)

@@ -674,6 +674,8 @@ class PlaylistActivity : TwigActivity() {
                 h.b.cover.setImageResource(R.drawable.ic_audio)
                 h.b.cover.setTag(R.id.cover, t.id)
             }
+            // Also when f is null: a retry for the track shown here before must not fill this row.
+            Thumbs.unbind(h.b.cover)
             if (f != null) Thumbs.bind(h.b.cover, f)
             h.b.root.setOnClickListener {
                 playlist?.tracks?.indexOfFirst { it.id == t.id }?.takeIf { it >= 0 }?.let { play(it) }

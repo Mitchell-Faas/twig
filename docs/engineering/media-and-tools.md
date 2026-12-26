@@ -278,6 +278,10 @@ downloading the whole file, Twig parses the container itself to locate the keyfr
 (`findKeyframeOffset`); MKV parses EBML (SeekHead → Cues → target Cluster).
 All four network backends (SMB/WebDAV/SFTP/FTP) implement an efficient `openRandom`
 (`FileSystem.randomAccessEfficient() == true`), which player seeking benefits from too.
+Rows leave the queue when they are recycled. A failed read is retried while the row is
+waiting (5, 30, then every 60 s) and never blacklists the file; only files that were read
+and gave no image twice are blacklisted. While a timed-out attempt is still stuck,
+no second one starts for that file.
 
 ## Syntax highlighting
 

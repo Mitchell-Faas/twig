@@ -546,7 +546,9 @@ class FileAdapter(
         if (holder is VH) {
             attachedCountRows.remove(holder)
             holder.releaseDirectoryCounts()
+            holder.releaseThumb()
         }
+        if (holder is CellVH) holder.releaseThumb()
         holder.itemView.findViewById<View>(R.id.meta)?.setTag(R.id.size_probe, null)
         holder.itemView.findViewById<android.widget.TextView>(R.id.sub)?.let(LinkTargets::clear)
         holder.itemView.findViewById<android.widget.TextView>(R.id.link_target)?.let(LinkTargets::clear)
@@ -676,6 +678,8 @@ class FileAdapter(
 
     /** Grid cell: square thumbnail + corner grey checkbox, file name is toggleable. Indentation is omitted; the parent is the directory row above. */
     inner class CellVH(private val b: ItemThumbCellBinding) : RecyclerView.ViewHolder(b.root) {
+        /** Scrolled away: rows on screen must not wait behind this one's thumbnail. */
+        fun releaseThumb() = Thumbs.unbind(b.thumb)
         fun bindDefaultAppIcon(node: PaneViewModel.FileNode) {
             if (!node.indexBrowse) FileIcons.bind(b.thumb, node.file, useSavedDefault = true)
         }
@@ -1153,6 +1157,9 @@ class FileAdapter(
     }
 
     inner class VH(private val b: ItemFileBinding) : RecyclerView.ViewHolder(b.root) {
+        /** See [CellVH.releaseThumb]. */
+        fun releaseThumb() = Thumbs.unbind(b.icon)
+
         private var gitStatsJob: Job? = null
         private var countNode: PaneViewModel.FileNode? = null
         private var countPosition = RecyclerView.NO_POSITION

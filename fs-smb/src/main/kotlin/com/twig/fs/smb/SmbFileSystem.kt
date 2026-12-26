@@ -174,8 +174,14 @@ class SmbFileSystem(
         // Media random reads use a "dedicated connection": isolated from the browse connection,
 // and on teardown only destroy_context is called (avoiding the crashing close/logoff path).
         val dedicated = NativeSmbClient()
-        dedicated.connect(config.copy(share = loc.share))
-        val fh = dedicated.openReadHandle(loc.path)
+        val fh = try {
+            dedicated.connect(config.copy(share = loc.share))
+            dedicated.openReadHandle(loc.path)
+        } catch (e: Exception) {
+            // A refused or missing file throws after the login: don't leave that connection open.
+            runCatching { dedicated.closeHard() }
+            throw e
+        }
         if (fh == 0L) {
             runCatching { dedicated.closeHard() }
             throw FsException("Open failed: ${file.name}")

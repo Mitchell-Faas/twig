@@ -1,6 +1,8 @@
 package com.twig.app.ui
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -22,22 +24,26 @@ import android.widget.ImageView
 import androidx.media3.common.MediaItem
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.FileDataSource
+import com.twig.app.Connections
 import com.twig.app.FileSniff
 import com.twig.app.OpenFiles
 import com.twig.app.Prefs
 import com.twig.app.R
+import com.twig.core.FsException
 import com.twig.core.FsRegistry
 import com.twig.core.RandomSource
 import com.twig.core.XFile
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -131,15 +137,19 @@ import java.util.concurrent.TimeoutException
  * smb-io connection) all reuse connections, usually much faster than FTP. Background
  * concurrency is fixed at 2 ([executor]) — not strictly serial, but not high either.
  *
+ * **A failed read says nothing about the file** (connection refused or dropped, or the
+ * [VIDEO_TIMEOUT_MS] limit): for files on a connection, [isReadFailure] keeps those apart
+ * from "could not be decoded". They never count towards the blacklist, and a row that is still waiting is
+ * retried by itself after [READ_RETRY_MS]. Rows recycled by the list leave the queue
+ * ([unbind]), so what is on screen does not wait behind what was scrolled past.
+ *
+ * The rest is about files that were read but gave no image.
  * First failure only carries a [FAIL_COOLDOWN_MS] cooldown, no immediate blacklist:
- * network failures are often one-off (weak-network timeout, connection reset — SMB's
- * pre-0.45.4 thread-serialization bug hit this often), so once the cooldown passes the
- * next bind retries, rather than being unable to ever generate again because of a
- * single network hiccup. But if it fails **again** after the cooldown (i.e.
+ * it may have been one-off (a busy decoder, a source that hides its read errors), so
+ * once the cooldown passes the next bind retries. But if it fails **again** after the cooldown (i.e.
  * [BLACKLIST_THRESHOLD] consecutive failures), the file itself is probably not
- * decodable, not network noise — especially a video failure will eat the full
- * [VIDEO_TIMEOUT_MS] (15s); under pure in-memory cooldown, every restart / cooldown
- * expiration will burn 15s on the same file. In that case, write to the persistent
+ * decodable, and under pure in-memory cooldown every restart / cooldown expiration
+ * would download and try it again. In that case, write to the persistent
  * [blacklist] (`cacheDir/thumbs_blacklist`, stores the key rather than path so a
  * replaced/fixed file naturally gets a new key and isn't wrongly blamed), and skip
  * forever after, until the user manually clears cache ([clearCache]).
@@ -174,13 +184,13 @@ object Thumbs {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024
     }
 
-    /** key -> last failure timestamp; no retry within the cooldown window (avoids repeatedly opening a bad file / slow network while scrolling), allowed after — network failures are often one-off, a file shouldn't be permanently blacklisted. */
+    /** key -> last failure timestamp; no retry within the cooldown window (avoids repeatedly opening a bad file / slow network while scrolling), allowed after. Failed reads are kept apart, see [readFailures]. */
     private val failed = Collections.synchronizedMap(HashMap<String, Long>())
 
     /** key -> consecutive failure count (cleared on success); used to decide whether to escalate into [blacklist]. */
     private val failCount = Collections.synchronizedMap(HashMap<String, Int>())
 
-    /** Persistent blacklist written after [BLACKLIST_THRESHOLD] consecutive failures — single failures still retry via the [FAIL_COOLDOWN_MS] cooldown (might just be network noise), but if it fails again after cooldown expires, the file itself is probably undecodable (e.g. unsupported codec, corrupt file), and a single video decode failure burns the full [VIDEO_TIMEOUT_MS] (15s) — under pure in-memory cooldown, every app restart / cooldown expiration will eat another 15s on the same file. After persistence it's no longer affected by restart / cooldown, only clearing cache manually ([clearCache]) gives it another chance. The key includes size+mtime, so a replaced/fixed file naturally gets a new key and isn't falsely blamed. */
+    /** Persistent blacklist written after [BLACKLIST_THRESHOLD] consecutive failures — single failures still retry via the [FAIL_COOLDOWN_MS] cooldown (might just be a busy decoder), but if it fails again after cooldown expires, the file itself is probably undecodable (e.g. unsupported codec, corrupt file), and trying it can burn the full [VIDEO_TIMEOUT_MS] (15s) — under pure in-memory cooldown, every app restart / cooldown expiration would do that again on the same file. After persistence it's no longer affected by restart / cooldown, only clearing cache manually ([clearCache]) gives it another chance. The key includes size+mtime, so a replaced/fixed file naturally gets a new key and isn't falsely blamed. */
     private const val BLACKLIST_THRESHOLD = 2
     private const val BLACKLIST_FILE = "thumbs_blacklist"
     private var blacklist: MutableSet<String>? = null
@@ -206,6 +216,29 @@ object Thumbs {
         runCatching { blacklistFile(ctx).appendText("$key\n") }
     }
 
+    /** Delay before the next try after 1, 2, … failed reads in a row; the last one repeats. */
+    private val READ_RETRY_MS = longArrayOf(5_000L, 30_000L, 60_000L)
+
+    private class ReadFailures(val count: Int, val retryAt: Long)
+
+    /** request ([requestKey]) -> failed reads in a row and when to try again ([SystemClock.elapsedRealtime]); cleared by a successful one. */
+    private val readFailures = Collections.synchronizedMap(HashMap<String, ReadFailures>())
+
+    private fun recordReadFailure(request: String) {
+        val count = (readFailures[request]?.count ?: 0) + 1
+        val delay = READ_RETRY_MS[minOf(count, READ_RETRY_MS.size) - 1]
+        readFailures[request] = ReadFailures(count, SystemClock.elapsedRealtime() + delay)
+    }
+
+    private fun readRetryDelay(request: String): Long =
+        ((readFailures[request]?.retryAt ?: 0L) - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+
+    /** The bytes did not arrive, as opposed to "these bytes make no picture". Without a connection behind the file, an I/O error or a hang is how a decoder or archive rejects it. */
+    private fun isReadFailure(file: XFile, error: Throwable?): Boolean = when (error) {
+        is TimeoutException, is FsException, is IOException -> Connections.ofScheme(file.scheme) != null
+        else -> false
+    }
+
     private fun recentlyFailed(ctx: Context, key: String): Boolean {
         if (loadBlacklist(ctx).contains(key)) return true
         val at = failed[key] ?: return false
@@ -223,6 +256,9 @@ object Thumbs {
     /** key -> submitted but possibly not-yet-running tasks (main thread only, same constraints as [waiters]).
      * When a directory collapses, used to drop not-yet-started tasks from the thread-pool queue ([cancelPending]); tasks already running are not affected — don't force-interrupt them, let them finish and clean up their entry normally. */
     private val queued = HashMap<String, Runnable>()
+
+    /** key -> retry waiting for its delay after a failed read (main thread only). Its views stay in [waiters]. */
+    private val retries = HashMap<String, Runnable>()
 
     /** 2 threads in parallel, FIFO queue (first submitted, first processed). */
     private val executor: ThreadPoolExecutor = ThreadPoolExecutor(
@@ -392,34 +428,76 @@ object Thumbs {
             if (!eligible(ctx, file)) { failed[key] = System.currentTimeMillis(); return }
         }
         view.tag = request
-        waiters[request]?.let { it.add(view); return }
-        waiters[request] = arrayListOf(view)
+        val wait = if (html || indexed) 0L else readRetryDelay(request)
+        val waiting = waiters[request]
+        if (waiting != null) {
+            if (view !in waiting) waiting.add(view)
+            // A retry whose delay was lifted meanwhile (thumbnail refreshed) starts right away.
+            if (retries[request] == null || wait > 0) return
+            main.removeCallbacks(retries.remove(request)!!)
+        } else {
+            waiters[request] = arrayListOf(view)
+        }
         val job = Runnable {
             trimIfNeeded(ctx)
-            val bmp = runCatching {
+            val result = runCatching {
                 when {
                     html -> mem.get(key) ?: readDisk(ctx, key)
                     indexed -> loadIndexed(ctx, file, key)
                     else -> load(ctx, file, key)
                 }
-            }.getOrNull()
+            }
+            val bmp = result.getOrNull()
+            val error = result.exceptionOrNull()
+            val readFailed = !html && !indexed && isReadFailure(file, error)
             if (bmp != null) {
                 failed.remove(key)
                 failCount.remove(key)
+                readFailures.remove(request)
                 mem.put(key, bmp)
             } else if (html) {
                 failed[key] = System.currentTimeMillis()
+            } else if (readFailed) {
+                recordReadFailure(request)
+                Log.w("twig", "thumbs: read failed, will retry ${file.name}: $error")
             } else if (!indexed) {
                 recordFailure(ctx, key)
             }
             main.post {
-                queued.remove(request)
+                val self = queued.remove(request)
+                if (readFailed && self != null && waiters[request]?.isNotEmpty() == true) {
+                    start(request, self, readRetryDelay(request))
+                    return@post
+                }
                 val views = waiters.remove(request) ?: return@post
                 if (bmp != null) views.forEach { v -> if (v.tag == request) show(v, bmp) }
             }
         }
-        queued[request] = job
-        executor.execute(job)
+        start(request, job, wait)
+    }
+
+    /** Queue [job] now, or after [delayMs] if a view still wants it by then. */
+    private fun start(request: String, job: Runnable, delayMs: Long) {
+        if (delayMs <= 0) {
+            queued[request] = job
+            executor.execute(job)
+            return
+        }
+        val retry = Runnable {
+            retries.remove(request)
+            // Closing a screen does not recycle its rows; don't keep retrying for (and holding on to) those.
+            val views = waiters[request]
+            views?.removeAll { it.tag != request || isGone(it) }
+            if (views.isNullOrEmpty()) waiters.remove(request) else start(request, job, 0L)
+        }
+        retries[request] = retry
+        main.postDelayed(retry, delayMs)
+    }
+
+    private fun isGone(view: View): Boolean {
+        var context = view.context
+        while (context is ContextWrapper && context !is Activity) context = context.baseContext
+        return context is Activity && context.isDestroyed
     }
 
     private fun recordFailure(ctx: Context, key: String) {
@@ -431,7 +509,9 @@ object Thumbs {
 
     // A live request may read the backend. An indexed local request validates its own path.
     private fun requestKey(file: XFile, key: String, indexed: Boolean): String = when {
-        !indexed -> key
+        // Not just the key: the copy on a share and the one on the phone have the same key,
+        // and the local one must not wait for the server.
+        !indexed -> "${file.scheme}:$key"
         file.scheme == "file" -> "index:$key:${file.path}"
         else -> "index:$key"
     }
@@ -440,7 +520,7 @@ object Thumbs {
     fun cancelPending(files: Collection<XFile>) {
         for (f in files) {
             val key = keyOf(f)
-            cancelRequest(key)
+            cancelRequest(requestKey(f, key, indexed = false))
             cancelRequest(requestKey(f, key, indexed = true))
         }
     }
@@ -455,6 +535,11 @@ object Thumbs {
     }
 
     private fun cancelRequest(request: String) {
+        retries.remove(request)?.let {
+            main.removeCallbacks(it)
+            waiters.remove(request)
+            return
+        }
         val job = queued[request] ?: return
         if (executor.remove(job)) {
             queued.remove(request)
@@ -469,6 +554,7 @@ object Thumbs {
         mem.evictAll()
         failed.clear()
         failCount.clear()
+        readFailures.clear()
         synchronized(this) { blacklist = mutableSetOf() }
         shapes.evictAll()
         blacklistFile(ctx).delete()
@@ -482,6 +568,7 @@ object Thumbs {
         mem.remove(key)
         failed.remove(key)
         failCount.remove(key)
+        readFailures.remove(requestKey(file, key, indexed = false))
         val set = loadBlacklist(ctx)
         if (set.remove(key)) {
             runCatching {
@@ -783,7 +870,7 @@ object Thumbs {
     /** Bytes read from the front of a trak to decide whether it is the video one: hdlr sits behind tkhd (+ optional edts) + mdia/mdhd, a few hundred bytes in. */
     private const val VIDEO_TRAK_PROBE = 16L * 1024
 
-    /** MediaMetadataRetriever timeout: encountering a truncated / malformed container (network video only fed the first [VIDEO_HEAD_CAP], especially when moov isn't fully read) can probe the format at the native layer for a long time, or even hang — it has no cancel API. Previously genVideo ran directly on [executor]'s 2 twig-thumbs threads, so one stuck video tied up half the pool, dragging image thumbnails to a halt too — symptom: "wait forever, not sure if it's still generating". Now it's moved to its own [videoExecutor]; the main pool only waits [VIDEO_TIMEOUT_MS] before giving up — timeouts are treated as failures (go through [FAIL_COOLDOWN_MS] retry), and twig-thumbs is no longer dragged down; the stuck call is left on the dedicated twig-video thread to its fate (daemon thread, doesn't block process exit).
+    /** MediaMetadataRetriever timeout: encountering a truncated / malformed container (network video only fed the first [VIDEO_HEAD_CAP], especially when moov isn't fully read) can probe the format at the native layer for a long time, or even hang — it has no cancel API. Previously genVideo ran directly on [executor]'s 2 twig-thumbs threads, so one stuck video tied up half the pool, dragging image thumbnails to a halt too — symptom: "wait forever, not sure if it's still generating". Now it's moved to its own [videoExecutor]; the main pool only waits [VIDEO_TIMEOUT_MS] before giving up — timeouts are treated as failures (of the connection if there is one, see [isReadFailure]), and twig-thumbs is no longer dragged down; the stuck call is left on the dedicated twig-video thread to its fate (daemon thread, doesn't block process exit).
      *
      * **Empirical pitfall**: after adding the black-frame retry with on-demand data windows for candidate time points, 6 seconds often wasn't enough — each candidate requires a fresh download of a [VIDEO_MID_WINDOW] window, and the network time for several candidates easily exceeds 6s, causing many videos to time out (worse than "fall back to a black opening", now there's no thumbnail at all). The cap is now relaxed to 15 seconds — this wait only occupies [videoExecutor]'s own thread, not a slot in the twig-thumbs shared pool, so lengthening doesn't affect other files' thumbnail concurrency. */
     private const val VIDEO_TIMEOUT_MS = 15_000L
@@ -791,12 +878,37 @@ object Thumbs {
         Thread(r, "twig-video").apply { isDaemon = true }
     }
 
+    private class TimedCall(val result: Future<Bitmap?>, val deadline: Long)
+
+    /** Calls on [videoExecutor] that have not returned, by [requestKey]; also the lock for itself. */
+    private val timedCalls = HashMap<String, TimedCall>()
+
+    /**
+     * Run [block] on [videoExecutor], waiting at most [timeoutMs]. A call that hangs keeps its
+     * thread, so while an earlier one for the same file is still stuck no second one is started:
+     * that one just times out at once. A file that hangs the decoder costs one thread that way,
+     * however often it is retried, and a stuck read can be retried as soon as it ends.
+     */
+    internal fun timed(file: XFile, timeoutMs: Long = VIDEO_TIMEOUT_MS, block: () -> Bitmap?): Bitmap? {
+        val id = requestKey(file, keyOf(file), indexed = false)
+        val call = synchronized(timedCalls) {
+            timedCalls.getOrPut(id) {
+                TimedCall(videoExecutor.submit(Callable {
+                    try { block() } finally { synchronized(timedCalls) { timedCalls.remove(id) } }
+                }), SystemClock.elapsedRealtime() + timeoutMs)
+            }
+        }
+        val left = (call.deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        return call.result.get(left, TimeUnit.MILLISECONDS)
+    }
+
     private fun genVideo(ctx: Context, file: XFile): Bitmap? = try {
-        videoExecutor.submit(Callable { genVideoBlocking(ctx, file) }).get(VIDEO_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        timed(file) { genVideoBlocking(ctx, file) }
     } catch (e: TimeoutException) {
         Log.w("twig", "thumbs: video timeout (${VIDEO_TIMEOUT_MS}ms) ${file.name}")
-        null
+        throw e
     } catch (e: Exception) {
+        e.cause?.let { if (isReadFailure(file, it)) throw it }
         Log.w("twig", "thumbs: video failed ${file.name}: $e")
         null
     }
@@ -833,6 +945,7 @@ object Thumbs {
                 genVideoNetworkFrame(file)
             }
         } catch (e: Exception) {
+            if (isReadFailure(file, e)) throw e
             Log.w("twig", "thumbs: video decode failed ${file.name}: $e")
             null
         }
@@ -852,7 +965,7 @@ object Thumbs {
             )
         }
         val mediaItem = MediaItem.fromUri("twig:///media.avi")
-        return FsRegistry.of(file).openRandom(file).use { raw ->
+        return withSource(file) { raw ->
             // idx1 is usually at the file's tail, and seeking to the target time
             // requires reading it first — a bare RandomSource means many small
             // reads back and forth, easily burning the budget on the network; wrap
@@ -866,8 +979,13 @@ object Thumbs {
     }
 
     private fun genVideoM2tsFrame(ctx: Context, file: XFile): Bitmap? {
-        val local = OpenFiles.directlyReadable(file)
-        val shared = if (local) null else BufferedRandomSource(FsRegistry.of(file).openRandom(file))
+        if (OpenFiles.directlyReadable(file)) return genM2tsFrame(ctx, file, null)
+        return withSource(file) { src -> genM2tsFrame(ctx, file, BufferedRandomSource(src)) }
+    }
+
+    /** [shared] is null for a directly readable file. */
+    private fun genM2tsFrame(ctx: Context, file: XFile, shared: BufferedRandomSource?): Bitmap? {
+        val local = shared == null
         try {
             val rawPacketSize = detectM2tsPacketSize(file, shared)
             val baseFactory: DataSource.Factory = if (shared != null) {
@@ -915,6 +1033,7 @@ object Thumbs {
         r: MediaMetadataRetriever,
         file: XFile,
         durationMs: Long?,
+        src: WatchedSource? = null,
         prepareFor: (targetUs: Long) -> Unit = {},
     ): Bitmap? {
         val targetUs = if (durationMs != null && durationMs > 0) durationMs * 1000 / VIDEO_FRAME_DIVISOR else 0L
@@ -924,23 +1043,54 @@ object Thumbs {
             targetUs to MediaMetadataRetriever.OPTION_CLOSEST,
         ).firstNotNullOfOrNull { (t, opt) -> runCatching { r.getFrameAtTime(t, opt) }.getOrNull() }
         if (frame == null && targetUs != 0L) {
+            // Don't settle for the opening frame (often black) because the connection failed.
+            src?.rethrow()
             frame = runCatching { r.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) }.getOrNull()
         }
         if (frame == null) Log.w("twig", "thumbs: video frameAtTime null (all attempts) ${file.name}")
         return frame
     }
 
+    /** MMR and ExoPlayer swallow a read error and just report "no frame"; this remembers it. */
+    private class WatchedSource(private val src: RandomSource) : RandomSource by src {
+        @Volatile private var error: Exception? = null
+        @Volatile private var closed = false
+
+        override fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int = try {
+            src.readAt(position, buffer, offset, length)
+        } catch (e: Exception) {
+            // A read-ahead cut off by closing is not a failure.
+            if (!closed && e !is InterruptedException) error = e
+            throw e
+        }
+
+        override fun close() {
+            closed = true
+            src.close()
+        }
+
+        fun rethrow() { error?.let { throw FsException("Read failed: ${it.message}", it) } }
+    }
+
+    /** Run [block] on the file's random access; a null or failed result after a read error is thrown as that read error ([isReadFailure]). */
+    private fun withSource(file: XFile, block: (WatchedSource) -> Bitmap?): Bitmap? =
+        WatchedSource(FsRegistry.of(file).openRandom(file)).use { src ->
+            val result = runCatching { block(src) }
+            if (result.getOrNull() == null) src.rethrow()
+            result.getOrThrow()
+        }
+
     private fun genVideoNetworkFrame(file: XFile): Bitmap? {
         val fs = FsRegistry.of(file)
         val size = file.size
-        return fs.openRandom(file).use { src ->
+        return withSource(file) { src ->
             // First sniff a small segment to detect the container: ISO BMFF (mp4/mov)
             // has ftyp as its first box (bytes 4..8); Matroska/WebM (MKV) starts with
             // EBML magic 1A45DFA3.
             val sniff = readAtCapped(src, 0, 64)
             if (sniff.isEmpty()) {
                 Log.w("twig", "thumbs: video head empty ${file.name}")
-                return@use null
+                return@withSource null
             }
             val isoBmff = sniff.size >= 12 && String(sniff, 4, 4, Charsets.ISO_8859_1) == "ftyp"
             val isMatroska = sniff.size >= 4 && sniff[0] == 0x1A.toByte() && sniff[1] == 0x45.toByte() &&
@@ -1396,7 +1546,7 @@ object Thumbs {
     }
 
     /** MP4/MOV (ISO BMFF) network frame grab: parse the moov sample table to precisely locate the keyframe, only download the required segments. */
-    private fun genFrameMp4(r: MediaMetadataRetriever, file: XFile, src: RandomSource, size: Long): Bitmap? {
+    private fun genFrameMp4(r: MediaMetadataRetriever, file: XFile, src: WatchedSource, size: Long): Bitmap? {
         // moov (sample-table metadata, etc.) is commonly at the file head (faststart)
         // or at the file tail (live-recording, moov patched in at the end). The head
         // plays a second role: regardless of where moov is, the keyframe data near
@@ -1464,7 +1614,7 @@ object Thumbs {
             }.getOrNull()
             val mdat = boxes["mdat"]
 
-            frame = pickRepresentativeFrame(r, file, durationMs) { targetUs ->
+            frame = pickRepresentativeFrame(r, file, durationMs, src) { targetUs ->
                 val exact = findKeyframeOffset(meta, targetUs)
                 val winStart: Long
                 val winLen: Long
@@ -1490,12 +1640,12 @@ object Thumbs {
     }
 
     /** Non-MP4 containers (AVI, etc., or MKV precise-parse failure) network frame grab: pure random access, let MMR demux + seek itself (the internal MediaExtractor natively supports MKV). */
-    private fun genFrameRandomAccess(r: MediaMetadataRetriever, file: XFile, src: RandomSource, size: Long): Bitmap? {
+    private fun genFrameRandomAccess(r: MediaMetadataRetriever, file: XFile, src: WatchedSource, size: Long): Bitmap? {
         val ds = NetVideoDataSource(src, size, emptyList())
         r.setDataSource(ds)
         val durationMs = durationMsOf(r)
         val t0 = SystemClock.elapsedRealtime()
-        val frame = pickRepresentativeFrame(r, file, durationMs)
+        val frame = pickRepresentativeFrame(r, file, durationMs, src)
         Log.d(
             "twig",
             "thumbs: video ${file.name} random-access size=$size durationMs=$durationMs " +
@@ -1948,10 +2098,10 @@ object Thumbs {
 
     /** Audio cover: take the embedded cover first, fall back to the same-directory cover image. MMR can hang on truncated/slow data sources (no cancel API), so like the video path it's submitted to [videoExecutor] with a time limit and doesn't occupy the twig-thumbs pool. */
     private fun genAudio(file: XFile): Bitmap? = try {
-        videoExecutor.submit(Callable { genAudioBlocking(file) }).get(VIDEO_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        timed(file) { genAudioBlocking(file) }
     } catch (e: TimeoutException) {
         Log.w("twig", "thumbs: audio timeout (${VIDEO_TIMEOUT_MS}ms) ${file.name}")
-        null
+        throw e
     } catch (e: Exception) {
         Log.w("twig", "thumbs: audio failed ${file.name}: $e")
         null

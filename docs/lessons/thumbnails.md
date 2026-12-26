@@ -113,6 +113,21 @@
     would download, and `ffmpeg -ss` a frame out of both. `du` then reports the real
     network cost (51 MB vs 18 MB) and the two PNGs' md5 must match. They did.
 
+- **Network video thumbnails: don't blame the file for the network** (2026-12-24): loading 100
+  new MP4s over SMB left one permanent gap. One refused connection was not retried while the
+  row was on screen, and a second one would have blacklisted the video for good.
+  - MMR and ExoPlayer swallow read errors and report "no frame", so `WatchedSource` remembers
+    them. For files on a connection a failed read or timeout never counts towards the
+    blacklist, and a waiting row is retried after 5, 30, then every 60 s. Without that check a
+    lost connection could also cache the black opening frame, because the time-0 fallback was
+    served from memory.
+  - A timeout can also be a file that hangs the decoder, and each try strands a native thread.
+    So `Thumbs.timed` never starts a second attempt while the first is still stuck. Do not
+    count timeouts instead: a server that stops responding would use up the limit too.
+  - Retries only make sense for rows on screen. `FileAdapter.onViewRecycled` calls
+    `Thumbs.unbind`, which also takes rows scrolled past out of the FIFO.
+  `ThumbnailRetryTest` covers this.
+
 - **Waveform contrast (★ 2026-07-23)**: `Waveform.normalize()` once used `sqrt(rms/max)` to
   "smooth" the dynamic range, with the side effect that quiet passages were stretched almost
   as tall as loud ones, making the waveform look flat and featureless. When changing a
