@@ -215,6 +215,9 @@
     <string name="player_orientation_locked">已锁定方向</string>
     <string name="player_orientation_auto">方向跟随系统</string>
     <string name="player_brightness">亮度 %1$d%%</string>
+    <string name="settings_scrub_preview">拖动时显示画面</string>
+    <string name="settings_scrub_preview_sum">拖动时画面跟随手指；关闭后，松手时才跳转</string>
+    <string name="player_not_seekable">此视频无法拖动定位</string>
     <string name="player_volume">音量 %1$d%%</string>
     <string name="player_audio_off">已关闭音轨</string>
     <string name="player_audio_on">已恢复音轨</string>

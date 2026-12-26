@@ -207,6 +207,9 @@
     <string name="player_orientation_locked">Orientación bloqueada</string>
     <string name="player_orientation_auto">Orientación del sistema</string>
     <string name="player_brightness">Brillo %1$d%%</string>
+    <string name="settings_scrub_preview">Mostrar la imagen al arrastrar</string>
+    <string name="settings_scrub_preview_sum">El vídeo sigue tu dedo mientras arrastras. Desactivado: salta al soltar</string>
+    <string name="player_not_seekable">No es posible avanzar ni retroceder en este vídeo</string>
     <string name="player_volume">Volumen %1$d%%</string>
     <string name="player_audio_off">Pista de audio desactivada</string>
     <string name="player_audio_on">Pista de audio activada</string>

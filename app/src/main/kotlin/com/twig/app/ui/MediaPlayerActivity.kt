@@ -221,6 +221,14 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
     private var subtitleDialogShowing = false
 
     private val handler = Handler(Looper.getMainLooper())
+    /** Used when [Prefs.scrubPreview] is on; otherwise a drag only shows the time until release. */
+    private val scrubber = VideoScrubber(
+        handler, { player },
+        setReadAhead = { (fsSrc as? BufferedRandomSource)?.setReadAhead(it) },
+        showSpinner = { b.loading.visibility = if (it) View.VISIBLE else View.GONE },
+    )
+    private var liveScrub = false // the last drag belongs to [scrubber], even if that had to stop early
+    private var scrubRefused = false // the video cannot be searched through; the drag does nothing
     private var touchingControls = false
     private val hideControls = Runnable {
         if (isVideo && player?.isPlaying == true && !touchingControls && !scrubbing) {
@@ -312,10 +320,21 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         }
         b.seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
-                if (fromUser) b.tvPos.text = fmt(p)
+                if (!fromUser) return
+                if (scrubRefused) { s.progress = player?.currentPosition?.toInt() ?: 0; return }
+                b.tvPos.text = fmt(p)
+                if (liveScrub) scrubTo(p.toLong())
             }
-            override fun onStartTrackingTouch(s: SeekBar) { scrubbing = true }
+            override fun onStartTrackingTouch(s: SeekBar) {
+                scrubbing = true
+                startLiveScrub()
+            }
             override fun onStopTrackingTouch(s: SeekBar) {
+                if (liveScrub) {
+                    scrubbing = false
+                    endLiveScrub()
+                    return
+                }
                 android.util.Log.d("twig", "player: seekTo requested ${s.progress}")
                 scrubbing = false
                 player?.seekTo(s.progress.toLong())
@@ -526,6 +545,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
             }
             override fun onRenderedFirstFrame() {
                 android.util.Log.d("twig", "player: onRenderedFirstFrame pos=${p.currentPosition}")
+                if (player === p && scrubber.busy) scrubber.onPicture()
             }
             override fun onPlaybackStateChanged(state: Int) {
                 if (player !== p) return
@@ -534,7 +554,8 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
                     "player: state=$state pos=${p.currentPosition} bufferedPos=${p.bufferedPosition}",
                 )
                 when (state) {
-                    Player.STATE_BUFFERING -> b.loading.visibility = View.VISIBLE
+                    Player.STATE_BUFFERING ->
+                        if (scrubber.busy) scrubber.onBuffering() else b.loading.visibility = View.VISIBLE
                     Player.STATE_READY -> {
                         val requestedTrack = when (requestedMime) {
                             "audio/*" -> C.TRACK_TYPE_AUDIO
@@ -545,11 +566,14 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
                             tryExternalMedia(requestedMime)
                         ) return
                         handler.removeCallbacks(connectTimeout)
+                        val reloaded = !sourceReady
                         sourceReady = true
                         sourceFailed = false
                         retryPending = false
                         b.toolbar.subtitle = if (fallbackStage >= 2) getString(R.string.player_audio_disabled) else null
                         b.loading.visibility = View.GONE
+                        if (scrubber.onSettled()) showPlaying(p.isPlaying)
+                        if (reloaded) scrubber.onSourceReady()
                         if (!prepared) {
                             prepared = true
                             val dur = p.duration.takeIf { it != C.TIME_UNSET } ?: 0L
@@ -563,19 +587,15 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
                     }
                     Player.STATE_ENDED -> {
                         android.util.Log.d("twig", "player: ended pos=${p.currentPosition} dur=${p.duration}")
-                        completePlayback()
+                        scrubber.onSettled()
+                        // The end only counts once the finger has let go there.
+                        if (!scrubber.active) completePlayback()
                     }
                     else -> {}
                 }
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (player !== p) return
-                retryPolicy.onPlayingChanged(isPlaying, SystemClock.elapsedRealtime())
-                saveGate.onPlayingChanged(isPlaying, SystemClock.elapsedRealtime())
-                val waiting = playbackWanted && (retryPending || (!sourceReady && !sourceFailed))
-                b.btnPlay.setImageResource(if (isPlaying || waiting) R.drawable.ic_pause else R.drawable.ic_play)
-                if (isPlaying || subtitleDialogShowing) wakeScreen() else scheduleDim()
-                scheduleControlsHide()
+                if (player === p && !scrubber.busy) showPlaying(isPlaying)
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (!playWhenReady && (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ||
@@ -610,6 +630,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
             override fun onPlayerError(error: PlaybackException) {
                 if (player !== p) return
                 android.util.Log.e("twig", "player: error ${error.errorCodeName}", error)
+                if (scrubber.onSettled()) showPlaying(false)
                 handler.removeCallbacks(connectTimeout)
                 if (isNetworkFile() && isRetryableNetworkError(error)) {
                     sourceFailure(p, error)
@@ -700,6 +721,15 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         loadSource(p, holder, disableAudio, resumePositionMs)
     }
 
+    private fun showPlaying(isPlaying: Boolean) {
+        retryPolicy.onPlayingChanged(isPlaying, SystemClock.elapsedRealtime())
+        saveGate.onPlayingChanged(isPlaying, SystemClock.elapsedRealtime())
+        val waiting = playbackWanted && (retryPending || (!sourceReady && !sourceFailed))
+        b.btnPlay.setImageResource(if (isPlaying || waiting) R.drawable.ic_pause else R.drawable.ic_play)
+        if (isPlaying || subtitleDialogShowing) wakeScreen() else scheduleDim()
+        scheduleControlsHide()
+    }
+
     private fun tryExternalMedia(mime: String?): Boolean {
         if (mime == null || isFinishing || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
             return false
@@ -754,7 +784,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
                         .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
                 }
                 p.setAudioAttributes(playbackAudioAttributes, !(disableAudio || audioDisabled))
-                if (positionMs > 0L) p.seekTo(positionMs)
+                if (retryPositionMs > 0L) p.seekTo(retryPositionMs) // a scrub may have ended since
                 p.playWhenReady = playbackWanted
                 p.prepare()
             } catch (e: TimeoutCancellationException) {
@@ -892,6 +922,49 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
 
     // ---- Gestures ----
 
+    /** Decides how the drag that starts now behaves, and starts the live picture if it can. */
+    private fun startLiveScrub() {
+        scrubRefused = false
+        liveScrub = isVideo && Prefs.scrubPreview(this)
+        if (!liveScrub) return
+        val p = player?.takeIf { prepared && sourceReady && !sourceFailed } ?: return
+        if (p.isCurrentMediaItemSeekable && p.duration > 0) {
+            scrubber.start()
+        } else {
+            scrubRefused = true
+            showGestureHint(getString(R.string.player_not_seekable), autoHide = true, holdMs = 1500)
+        }
+    }
+
+    private fun scrubTo(positionMs: Long) {
+        // The bar keeps the length while a lost connection leaves the player without one.
+        val dur = b.seek.max.toLong()
+        scrubber.move(ScrubMath.clamp(positionMs, dur), dur, ready = sourceReady && !sourceFailed)
+    }
+
+    private fun endLiveScrub() {
+        if (!scrubber.active) return
+        // While reconnecting there is nothing to seek; let the new connection start there instead.
+        if (scrubber.target >= 0 && (!sourceReady || sourceFailed)) retryPositionMs = scrubber.target
+        scrubber.end()
+        if (!scrubber.busy) showPlaying(player?.isPlaying == true)
+    }
+
+    private fun dragAcrossPicture(dx: Float) {
+        if (!scrubber.active) return
+        val dur = b.seek.max.toLong()
+        val target = ScrubMath.target(gestureStartPos.toLong(), dx, b.root.width - 2 * edgeGuardPx, dur)
+        scrubTo(target)
+        val delta = target - gestureStartPos
+        // Whole seconds are too coarse for a clip of a few seconds.
+        showGestureHint(
+            if (dur < 60_000) "%s.%d  [%+.1fs]".format(java.util.Locale.ROOT, fmt(target.toInt()), target % 1000 / 100, delta / 1000f)
+            else "${fmt(target.toInt())}  [%+ds]".format(delta / 1000),
+        )
+        b.seek.progress = target.toInt()
+        b.tvPos.text = fmt(target.toInt())
+    }
+
     /** The left and right edges are reserved for the system's edge-back gesture; touches inside
      *  this width aren't processed at all (not fed to the gesture detector) to avoid fighting
      *  the system gesture — not just fast-forward/rewind, but also single/double taps on these
@@ -936,9 +1009,11 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
                             Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f
                         }.getOrDefault(0.5f)
                     gestureStartVol = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                    if (gesture == Gesture.SEEK) startLiveScrub()
                 }
                 when (gesture) {
                     Gesture.SEEK -> {
+                        if (liveScrub) { dragAcrossPicture(totalDx); return true }
                         val dur = player?.takeIf { prepared }?.duration?.toInt() ?: return true
                         // full screen width = ±90 seconds
                         val target = (gestureStartPos + (totalDx / b.root.width * 90_000).toInt())
@@ -980,6 +1055,8 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
     }
 
     private fun endGesture() {
+        val refused = gesture == Gesture.SEEK && scrubRefused // its message hides itself
+        if (gesture == Gesture.SEEK && liveScrub) endLiveScrub()
         if (gesture == Gesture.SEEK && gestureSeekTo >= 0) player?.takeIf { prepared }?.seekTo(gestureSeekTo.toLong())
         if (speedBoosted) {
             speedBoosted = false
@@ -988,6 +1065,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         }
         gesture = Gesture.NONE
         gestureSeekTo = -1
+        if (refused) return
         handler.removeCallbacks(hideHint)
         handler.postDelayed(hideHint, 300)
     }
@@ -2078,6 +2156,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         remote?.shutdown()
         remote = null
         handler.removeCallbacks(ticker)
+        scrubber.reset()
         player?.release()
         player = null
         updateVideoLoop()
@@ -2188,6 +2267,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
 
     override fun onPause() {
         super.onPause()
+        endLiveScrub()
         saveProgress()
         val loading = sourceJob?.isActive == true || retryPending
         stopRetries()
@@ -2246,6 +2326,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         // otherwise the session hangs
         saveProgress(PlayState.STOP)
         remote?.shutdown()
+        scrubber.reset()
         handler.removeCallbacks(ticker)
         handler.removeCallbacks(dimRunnable)
         handler.removeCallbacks(screenOffRunnable)

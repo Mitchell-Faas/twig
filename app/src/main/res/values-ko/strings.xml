@@ -211,6 +211,9 @@
     <string name="player_orientation_locked">화면 방향 고정됨</string>
     <string name="player_orientation_auto">시스템 화면 방향 따름</string>
     <string name="player_brightness">밝기 %1$d%%</string>
+    <string name="settings_scrub_preview">탐색 중 화면 표시</string>
+    <string name="settings_scrub_preview_sum">드래그하는 동안 영상이 손가락을 따라갑니다. 끄면 손을 뗄 때 이동합니다</string>
+    <string name="player_not_seekable">이 동영상은 탐색할 수 없습니다</string>
     <string name="player_volume">음량 %1$d%%</string>
     <string name="player_audio_off">오디오 트랙 꺼짐</string>
     <string name="player_audio_on">오디오 트랙 켜짐</string>

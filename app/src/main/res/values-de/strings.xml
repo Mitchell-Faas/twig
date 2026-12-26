@@ -203,6 +203,9 @@
     <string name="player_orientation_locked">Ausrichtung gesperrt</string>
     <string name="player_orientation_auto">Ausrichtung folgt System</string>
     <string name="player_brightness">Helligkeit %1$d%%</string>
+    <string name="settings_scrub_preview">Bild beim Spulen anzeigen</string>
+    <string name="settings_scrub_preview_sum">Das Video folgt beim Ziehen dem Finger. Aus: Es springt erst beim Loslassen</string>
+    <string name="player_not_seekable">In diesem Video kann nicht gespult werden</string>
     <string name="player_volume">Lautstärke %1$d%%</string>
     <string name="player_audio_off">Audiospur ausgeschaltet</string>
     <string name="player_audio_on">Audiospur eingeschaltet</string>

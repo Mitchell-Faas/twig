@@ -239,6 +239,9 @@
     <string name="player_orientation_locked">Orientation locked</string>
     <string name="player_orientation_auto">Orientation follows system</string>
     <string name="player_brightness">Brightness %1$d%%</string>
+    <string name="settings_scrub_preview">Show picture while scrubbing</string>
+    <string name="settings_scrub_preview_sum">The video follows your finger while you drag. Off: it jumps when you let go</string>
+    <string name="player_not_seekable">This video doesn\'t support seeking</string>
     <string name="player_volume">Volume %1$d%%</string>
     <string name="player_audio_off">Audio track off</string>
     <string name="player_audio_on">Audio track on</string>

@@ -208,6 +208,9 @@
     <string name="player_orientation_locked">Ekran yönü kilitli</string>
     <string name="player_orientation_auto">Ekran yönü sistemi izler</string>
     <string name="player_brightness">Parlaklık %1$d%%</string>
+    <string name="settings_scrub_preview">Sarma sırasında görüntüyü göster</string>
+    <string name="settings_scrub_preview_sum">Sürüklerken video parmağınızı izler. Kapalıyken: parmağınızı kaldırdığınızda atlar</string>
+    <string name="player_not_seekable">Bu videoda ileri/geri sarılamıyor</string>
     <string name="player_volume">Ses %1$d%%</string>
     <string name="player_audio_off">Ses parçası kapatıldı</string>
     <string name="player_audio_on">Ses parçası açıldı</string>

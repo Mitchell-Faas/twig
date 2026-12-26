@@ -32,6 +32,7 @@ class BufferedRandomSource(
     private val queued = HashSet<Long>()                   // blocks already queued for prefetch
     private val prefetch = Executors.newSingleThreadExecutor { r -> Thread(r, "twig-prefetch").apply { isDaemon = true } }
     @Volatile private var gen = 0    // generation: incremented on a seek, invalidating prefetches still queued
+    @Volatile private var readAhead = true
     private var lastBi = -1L         // block index of the last read (cache-lock-protected)
 
     override fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
@@ -47,8 +48,15 @@ class BufferedRandomSource(
         if (avail <= 0) return -1
         val n = minOf(length, avail)
         System.arraycopy(data, within, buffer, offset, n)
-        for (k in 1..ahead) prefetch(bi + k)
+        if (readAhead) for (k in 1..ahead) prefetch(bi + k)
         return n
+    }
+
+    /** Turn prefetching off while the reader jumps around: blocks behind each stop would only delay
+     *  the next one. A file that fits in the cache keeps it, so that it is complete as soon as possible. */
+    fun setReadAhead(on: Boolean) {
+        readAhead = on || total in 1..block.toLong() * maxBlocks
+        if (!readAhead) synchronized(cache) { gen++ }
     }
 
     /** Get a block: return immediately on cache hit; if someone is already downloading it, wait; otherwise download it ourselves. */

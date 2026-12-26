@@ -211,6 +211,9 @@
     <string name="player_orientation_locked">تم قفل الاتجاه</string>
     <string name="player_orientation_auto">اتجاه الشاشة حسب النظام</string>
     <string name="player_brightness">السطوع %1$d%%</string>
+    <string name="settings_scrub_preview">عرض الصورة أثناء السحب</string>
+    <string name="settings_scrub_preview_sum">يتبع الفيديو إصبعك أثناء السحب. عند الإيقاف: ينتقل عند رفع الإصبع</string>
+    <string name="player_not_seekable">لا يمكن التنقل داخل هذا الفيديو</string>
     <string name="player_volume">مستوى الصوت %1$d%%</string>
     <string name="player_audio_off">تم إيقاف المسار الصوتي</string>
     <string name="player_audio_on">تم تفعيل المسار الصوتي</string>

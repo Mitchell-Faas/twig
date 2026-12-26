@@ -205,6 +205,9 @@
     <string name="player_orientation_locked">Orientamento bloccato</string>
     <string name="player_orientation_auto">Orientamento di sistema</string>
     <string name="player_brightness">Luminosità %1$d%%</string>
+    <string name="settings_scrub_preview">Mostra l’immagine durante il trascinamento</string>
+    <string name="settings_scrub_preview_sum">Il video segue il dito durante il trascinamento. Disattivato: salta al rilascio</string>
+    <string name="player_not_seekable">Non è possibile spostarsi in questo video</string>
     <string name="player_audio_off">Traccia audio disattivata</string>
     <string name="player_audio_on">Traccia audio attivata</string>
     <string name="player_subtitles_on">Sottotitoli attivati</string>

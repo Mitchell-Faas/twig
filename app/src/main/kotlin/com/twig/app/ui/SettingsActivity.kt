@@ -553,6 +553,11 @@ class SettingsActivity : TwigActivity() {
             set = { Prefs.setLongPressSpeed(this, speeds[it]) },
         )
         switchRow(
+            getString(R.string.settings_scrub_preview), getString(R.string.settings_scrub_preview_sum),
+            get = { Prefs.scrubPreview(this) },
+            set = { Prefs.setScrubPreview(this, it) },
+        )
+        switchRow(
             getString(R.string.settings_auto_next), getString(R.string.settings_auto_next_sum),
             get = { Prefs.autoNextEpisode(this) },
             set = { Prefs.setAutoNextEpisode(this, it) },

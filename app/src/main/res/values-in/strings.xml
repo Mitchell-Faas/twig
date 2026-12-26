@@ -200,6 +200,9 @@
     <string name="player_orientation_locked">Orientasi dikunci</string>
     <string name="player_orientation_auto">Orientasi mengikuti sistem</string>
     <string name="player_brightness">Kecerahan %1$d%%</string>
+    <string name="settings_scrub_preview">Tampilkan gambar saat menggeser</string>
+    <string name="settings_scrub_preview_sum">Video mengikuti jari Anda saat digeser. Nonaktif: video melompat saat jari dilepas</string>
+    <string name="player_not_seekable">Posisi video ini tidak dapat digeser</string>
     <string name="player_audio_off">Trek audio dinonaktifkan</string>
     <string name="player_audio_on">Trek audio diaktifkan</string>
     <string name="player_subtitles_on">Subtitel diaktifkan</string>

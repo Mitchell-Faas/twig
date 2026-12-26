@@ -211,6 +211,9 @@
     <string name="player_orientation_locked">अभिविन्यास लॉक हुआ</string>
     <string name="player_orientation_auto">अभिविन्यास सिस्टम के अनुसार</string>
     <string name="player_brightness">चमक %1$d%%</string>
+    <string name="settings_scrub_preview">खींचते समय चित्र दिखाएँ</string>
+    <string name="settings_scrub_preview_sum">खींचते समय वीडियो आपकी उंगली के साथ चलता है। बंद होने पर: उंगली उठाने पर वीडियो आगे-पीछे जाता है</string>
+    <string name="player_not_seekable">इस वीडियो में आगे-पीछे नहीं जाया जा सकता</string>
     <string name="player_volume">आवाज़ %1$d%%</string>
     <string name="player_audio_off">ऑडियो ट्रैक बंद</string>
     <string name="player_audio_on">ऑडियो ट्रैक चालू</string>

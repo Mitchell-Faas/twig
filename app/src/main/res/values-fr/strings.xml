@@ -205,6 +205,9 @@
     <string name="player_orientation_locked">Orientation verrouillée</string>
     <string name="player_orientation_auto">Orientation du système</string>
     <string name="player_brightness">Luminosité %1$d%%</string>
+    <string name="settings_scrub_preview">Afficher l’image pendant le glissement</string>
+    <string name="settings_scrub_preview_sum">La vidéo suit votre doigt pendant le glissement. Désactivé : elle saute quand vous relâchez</string>
+    <string name="player_not_seekable">Impossible de se déplacer dans cette vidéo</string>
     <string name="player_audio_off">Piste audio désactivée</string>
     <string name="player_audio_on">Piste audio activée</string>
     <string name="player_subtitles_on">Sous-titres activés</string>

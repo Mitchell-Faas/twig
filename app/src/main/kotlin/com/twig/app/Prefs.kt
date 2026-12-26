@@ -548,6 +548,13 @@ object Prefs {
     fun pdfPasswords(ctx: Context): Map<String, String> =
         pdfSp(ctx).all.keys.mapNotNull { k -> pdfPassword(ctx, k)?.let { k to it } }.toMap()
 
+    /** The video follows the finger while seeking; otherwise it jumps on release (default). */
+    fun scrubPreview(ctx: Context): Boolean = sp(ctx).getBoolean("scrub_preview", false)
+
+    fun setScrubPreview(ctx: Context, on: Boolean) {
+        sp(ctx).edit().putBoolean("scrub_preview", on).apply()
+    }
+
     // ---- Thumbnails ----
 
     /** Thumbnail master switch, default off; when off, the list looks exactly like the pre-thumbnail era. */

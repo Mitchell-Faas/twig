@@ -159,6 +159,9 @@
          copy: U+25B6 would fall back to the symbol font, where the triangle is a full em tall
          and ends up looking bigger next to digits whose x-height is only half an em. -->
     <string name="player_brightness">Ljusstyrka %1$d%%</string>
+    <string name="settings_scrub_preview">Visa bilden vid spolning</string>
+    <string name="settings_scrub_preview_sum">Videon följer fingret medan du drar. Av: den hoppar när du släpper</string>
+    <string name="player_not_seekable">Det går inte att spola i den här videon</string>
     <string name="player_volume">Volym %1$d%%</string>
     <string name="player_audio_off">Ljudspår av</string>
     <string name="player_audio_on">Ljudspår på</string>

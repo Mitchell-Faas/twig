@@ -216,6 +216,9 @@
     <string name="player_orientation_locked">Поворот заблокирован</string>
     <string name="player_orientation_auto">Поворот как в системе</string>
     <string name="player_brightness">Яркость %1$d%%</string>
+    <string name="settings_scrub_preview">Показывать кадры при перемотке</string>
+    <string name="settings_scrub_preview_sum">Видео следует за пальцем при перетаскивании. Выключено: переход происходит, когда вы отпускаете палец</string>
+    <string name="player_not_seekable">Это видео нельзя перематывать</string>
     <string name="player_volume">Громкость %1$d%%</string>
     <string name="player_audio_off">Аудиодорожка выключена</string>
     <string name="player_audio_on">Аудиодорожка включена</string>

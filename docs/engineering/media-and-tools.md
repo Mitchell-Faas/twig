@@ -166,6 +166,15 @@ clean up local files immediately, with remote reader closure on a single backgro
 worker so a slow backend cannot block the UI. Late opens cannot revive disposed entries.
 The video player has a session-only loop toggle floating below the toolbar at the
 right, sharing control visibility and the music player's repeat icons.
+`Prefs.scrubPreview` (default off, in `twig_prefs` backups) shows the picture under the finger for
+the seek bar and the horizontal drag. Both go through one `VideoScrubber` on media3's scrubbing
+mode, which keeps only the newest waiting seek; do not add a throttle or a second player. That mode
+makes `isPlaying` false, so play button, dimming, retry and save logic ignore it until the release
+has loaded (`VideoScrubber.busy`), and `STATE_ENDED` counts only after release. Seeks are exact up to
+three minutes; longer videos seek to a keyframe while a second of video passes within 0.1 s, then to
+the exact frame. Measured on a Pixel 7 over SMB, a 28-minute 4K file went from 3 to 11 pictures per
+second that way. `BufferedRandomSource` stops reading ahead meanwhile unless the file fits its cache.
+`ScrubMath` holds the drag distance. Off keeps the 90-second drag that seeks on release.
 `Prefs.autoLoopVideoSeconds` defaults off and is included in `twig_prefs` backups.
 The available thresholds are 30 seconds, 60 seconds, 2 minutes, 5 minutes, and 10 minutes.
 Videos with a known positive duration at or below the selected threshold loop automatically.

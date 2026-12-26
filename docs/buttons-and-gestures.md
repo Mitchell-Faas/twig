@@ -213,7 +213,7 @@ After opening a video from the file list, tap the picture to show or hide the ti
 |---|---|---|
 | Title-bar Back arrow | Close the video page and save eligible playback progress. | — |
 | <img src="img/buttons/ic_play.svg" width="32" alt="Video play"> <img src="img/buttons/ic_pause.svg" width="32" alt="Video pause"> Play / Pause | Toggle playback. After a connection failure, tap Play to retry. | — |
-| Seek bar | Drag to preview a time; release to seek there. | — |
+| Seek bar | Drag to preview a time; release to seek there. With Show picture while scrubbing on, the video follows your finger. | — |
 | <img src="img/buttons/ic_subtitle.svg" width="32" alt="Video subtitles"> Subtitles | Choose Off, a discovered external subtitle or an embedded track. The dialog also adjusts text subtitle size and colour. | Turn subtitles off, or restore the previously used subtitle in this file. Does not restore if there is no previous choice. |
 | <img src="img/buttons/ic_audio_track.svg" width="32" alt="Video audio track"> Audio track | Choose a track or turn audio off. Unsupported tracks are labelled and cannot be selected. | Turn audio off / restore it, preferring the previous track and otherwise trying an available track. |
 | <img src="img/buttons/ic_scale.svg" width="32" alt="Video scaling"> Picture scaling | Cycle through Best fit → Crop to fill → Stretch. Best fit preserves the aspect ratio and whole picture; Crop preserves the ratio but may hide edges; Stretch may distort the ratio. | — |
@@ -231,7 +231,7 @@ When unlocked, video follows the rotation sensor even if Android auto-rotate is 
 | Tap the picture | Show / hide controls. |
 | Double-tap the picture | Play / pause; the left and right parts do the same thing. |
 | Hold the playing picture for about half a second | Temporarily speed up playback; release to restore the previous speed. Choose the hold speed under Settings → Video playback. |
-| Swipe horizontally | Left seeks backward; right seeks forward. Preview the target time and release to seek. |
+| Swipe horizontally | Left seeks backward; right seeks forward. Preview the target time and release to seek. With Show picture while scrubbing on, the video follows your finger, and the full width covers the whole video up to three minutes; longer videos move by three minutes or a tenth of their length, whichever is more. |
 | Swipe vertically on the left half | Up increases and down decreases this player window's brightness. |
 | Swipe vertically on the right half | Up increases and down decreases media volume. |
 
@@ -249,6 +249,7 @@ Settings → Video playback also provides:
 - **Playback progress memory:** controls resume for ordinary files; media servers may also own progress. Recent → Continue watching reopens unfinished videos.
 - **Remember audio, subtitles and picture scaling:** reapplies manual choices for the same file or series. A different episode without a matching track or subtitle may not restore that choice.
 - **Open videos with audio off:** off by default. When enabled, each newly opened video or episode starts without audio; use Audio track to restore sound manually. Audio-only playback is unaffected.
+- **Show picture while scrubbing:** off by default. When enabled, the picture follows your finger on the seek bar and when swiping horizontally, without sound. Videos over three minutes show nearby frames while you move quickly and the exact one when you slow down or stop. Files without a usable index cannot be searched through and say so.
 - **Subtitle appearance, hold speed** and other options. Text subtitle styling does not change the lettering in image subtitles such as PGS.
 
 ## Image viewer

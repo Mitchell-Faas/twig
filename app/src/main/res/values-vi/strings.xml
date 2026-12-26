@@ -209,6 +209,9 @@
     <string name="player_orientation_locked">Đã khóa hướng</string>
     <string name="player_orientation_auto">Hướng theo hệ thống</string>
     <string name="player_brightness">Độ sáng %1$d%%</string>
+    <string name="settings_scrub_preview">Hiện hình ảnh khi tua</string>
+    <string name="settings_scrub_preview_sum">Video chạy theo ngón tay khi bạn kéo. Tắt: video chuyển đến vị trí khi bạn thả tay</string>
+    <string name="player_not_seekable">Không thể tua video này</string>
     <string name="player_volume">Âm lượng %1$d%%</string>
     <string name="player_audio_off">Đã tắt bản âm thanh</string>
     <string name="player_audio_on">Đã bật bản âm thanh</string>
