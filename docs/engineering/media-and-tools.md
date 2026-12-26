@@ -274,7 +274,7 @@ minute and reload when bound again.
 
 **Network video thumbnails** (★ see [docs/lessons/thumbnails.md](../lessons/thumbnails.md) for the full saga): instead of
 downloading the whole file, Twig parses the container itself to locate the keyframe at
-1/10 of the duration and downloads only ~2 MB. MP4 parses the moov sample tables
+1/10 of the duration and downloads little more than that frame. MP4 parses the moov sample tables
 (`findKeyframeOffset`); MKV parses EBML (SeekHead → Cues → target Cluster).
 All four network backends (SMB/WebDAV/SFTP/FTP) implement an efficient `openRandom`
 (`FileSystem.randomAccessEfficient() == true`), which player seeking benefits from too.

@@ -71,17 +71,16 @@ import java.util.concurrent.TimeoutException
  *   Fall back to time 0 only if that fails. Local/SAF uses
  *   `MediaMetadataRetriever.setDataSource(String)` — the retriever can seek to any time
  *   directly, no extra prep needed. Network sources also obey the "generate for network
- *   files" toggle ([genVideoNetworkFrame]): precisely read the file head [VIDEO_HEAD_CAP]
- *   (containing ftyp, the keyframe data near time 0, final fallback when 1/10 isn't
- *   available) + the moov body itself (container metadata, commonly either "faststart"
+ *   files" toggle ([genVideoNetworkFrame]): precisely read the start of the file
+ *   ([VIDEO_HEAD_PROBE], container detection) + the moov body itself (container metadata, commonly either "faststart"
  *   at the head or "live-recording, moov patched in at the end" at the tail; precise
  *   offset/size come from [scanTopBoxes] reading only the 8/16-byte box header and
  *   jumping by box size, NOT a guess at a tail size: long/high-bitrate videos can have
  *   moovs over a dozen MB, guess too small and the whole thing can't be fetched;
  *   fallback is to guess `VIDEO_TAIL_FALLBACK_CAP` when scan fails) + the keyframe data
  *   at the target time (precisely computed by [findKeyframeOffset] via **exact moov
- *   sample-table parsing** to compute the true byte offset, then download a small
- *   targeted window — the older approach of "estimate by linear mdat size ratio" had
+ *   sample-table parsing** to compute the true byte offset and size, then download
+ *   just that frame plus a margin — the older approach of "estimate by linear mdat size ratio" had
  *   up to 9 MB error on VBR videos (uneven bitrate across segments), a fixed window
  *   couldn't cover it at all — that was the real reason "grabbing 1/10 often failed
  *   and fell back to a black opening"; cross-checked with ffprobe's real keyframe
@@ -769,7 +768,12 @@ object Thumbs {
         }.getOrNull()
     }
 
-    /** Precisely read two segments for network video: the file head [VIDEO_HEAD_CAP] (containing ftyp, and when moov is at the tail, the keyframe data immediately after) + the moov body itself — the moov's true offset/size are computed exactly by [scanMoovBox] scanning box headers, NOT guessed at a fixed tail size: long/high-bitrate videos can have moovs (sample tables, roughly proportional to frame count) of over a dozen MB, a fixed 4 MB guess is enough for small files but completely misses large ones — that's the real reason "most mp4s generate but a few (especially long/large ones) don't". When the scan fails (malformed structure), fall back to guessing [VIDEO_TAIL_FALLBACK_CAP]. */
+    /** Bytes pinned from the start of an MP4: enough for the system's container detection. Anything else MMR wants from there (the frame at time 0, when 1/[VIDEO_FRAME_DIVISOR] gave nothing) is read on demand.
+     *
+     * Precisely read the needed segments for network video: a sliver of the file head ([VIDEO_HEAD_PROBE]) + the moov body itself — the moov's true offset/size are computed exactly by [scanMoovBox] scanning box headers, NOT guessed at a fixed tail size: long/high-bitrate videos can have moovs (sample tables, roughly proportional to frame count) of over a dozen MB, a fixed 4 MB guess is enough for small files but completely misses large ones — that's the real reason "most mp4s generate but a few (especially long/large ones) don't". When the scan fails (malformed structure), fall back to guessing [VIDEO_TAIL_FALLBACK_CAP]. */
+    private const val VIDEO_HEAD_PROBE = 256L * 1024
+
+    /** Bytes read from the start of other containers when the source has no efficient random access. */
     private const val VIDEO_HEAD_CAP = 8L * 1024 * 1024
     private const val VIDEO_TAIL_FALLBACK_CAP = 4L * 1024 * 1024
     private const val VIDEO_MOOV_CAP = 64L * 1024 * 1024 // Sane upper bound on moov size; give up if absurdly large, don't download forever.
@@ -806,7 +810,9 @@ object Thumbs {
 
     /** Safety margin before/after the keyframe byte offset precisely computed by [findKeyframeOffset] — just enough for the decoder to grab SPS/PPS or probe slightly further back, no need for a big margin like the ratio-estimate fallback. */
     private const val VIDEO_KEYFRAME_MARGIN = 128L * 1024
-    private const val VIDEO_KEYFRAME_WINDOW = 8L * 1024 * 1024 // 4K/60fps I-frames can reach several MB; give a bigger window to avoid the fallback read.
+
+    /** Upper bound on the prefetched keyframe window, and its size when the sample table gives no frame size. 4K/60fps I-frames can reach several MB. */
+    private const val VIDEO_KEYFRAME_WINDOW = 8L * 1024 * 1024
 
     /** [findKeyframeOffset] parse-failure fallback: estimate the offset by mdat size ratio, leave a half-window margin on each side to absorb uneven bitrate (empirically this error can reach 9 MB+, the fallback itself
      * is unreliable — just a last resort when there's nothing better). */
@@ -1398,10 +1404,8 @@ object Thumbs {
     /** MP4/MOV (ISO BMFF) network frame grab: parse the moov sample table to precisely locate the keyframe, only download the required segments. */
     private fun genFrameMp4(r: MediaMetadataRetriever, file: XFile, src: RandomSource, size: Long): Bitmap? {
         // moov (sample-table metadata, etc.) is commonly at the file head (faststart)
-        // or at the file tail (live-recording, moov patched in at the end). The head
-        // plays a second role: regardless of where moov is, the keyframe data near
-        // time 0 always follows the leading ftyp, so the head is essential (final
-        // fallback when 1/10 isn't available). moov/mdat's precise offset/size come
+        // or at the file tail (live-recording, moov patched in at the end).
+        // moov/mdat's precise offset/size come
         // from scanning box headers with [scanTopBoxes]; then the sample table
         // ([findKeyframeOffset]) precisely locates the target time's keyframe byte
         // offset, and we only download that small slice.
@@ -1409,12 +1413,10 @@ object Thumbs {
         run {
             val boxes = scanTopBoxes(src, size)
             val moov = boxes["moov"]
-            // The head's second role only exists when moov is at the tail. With moov at the
-            // head (faststart) the head read is a byte-for-byte duplicate of moov's first
-            // VIDEO_HEAD_CAP bytes, which the moov read fetches again anyway — 8 MB of pure
-            // duplicate traffic on every large file. Read only up to moov's start there
-            // (ftyp, a few dozen bytes).
-            val headCap = if (moov != null && moov.first in 1 until VIDEO_HEAD_CAP) moov.first else VIDEO_HEAD_CAP
+            // Stop at moov when it comes first (faststart): the moov read fetches it anyway.
+            // The frame at time 0 is not prefetched: it is only needed when the target
+            // frame fails, and the data source then reads it on demand.
+            val headCap = minOf(moov?.first ?: VIDEO_HEAD_PROBE, VIDEO_HEAD_PROBE)
             val head = readAtCapped(src, 0, minOf(headCap, size))
             if (head.isEmpty()) {
                 Log.w("twig", "thumbs: video head empty ${file.name}")
@@ -1450,10 +1452,9 @@ object Thumbs {
 
             // Pre-fetch head + moov into NetVideoDataSource; the target keyframe window
             // is pinned after we have the duration. Key: missing positions fall back
-            // to random-access reads (rather than the old `return -1` hard-EOF) — a
-            // 4K/60fps I-frame can be larger than the prefetch window (empirically, a
-            // 34 GB DoVi mp4's keyframe >2 MB gets truncated and undecodable); the
-            // fallback reads supply those extra keyframe bytes; MP4 uses moov for
+            // to random-access reads (rather than the old `return -1` hard-EOF) — MMR may
+            // pick another keyframe than we did or need frames after it (a 34 GB DoVi
+            // mp4 was undecodable without); the fallback reads supply those; MP4 uses moov for
             // direct seek (not sequential scan like MKV), so fallback reads are rare
             // and still fast.
             val ds = NetVideoDataSource(src, size, listOf(0L to head) + metaRegions)
@@ -1465,12 +1466,13 @@ object Thumbs {
             val mdat = boxes["mdat"]
 
             frame = pickRepresentativeFrame(r, file, durationMs) { targetUs ->
-                val exact = findKeyframeOffset(meta, targetUs)
+                val exact = findKeyframe(meta, targetUs)
                 val winStart: Long
                 val winLen: Long
                 if (exact != null) {
-                    winStart = maxOf(0L, exact - VIDEO_KEYFRAME_MARGIN)
-                    winLen = minOf(VIDEO_KEYFRAME_WINDOW, size - winStart)
+                    winStart = maxOf(0L, exact.offset - VIDEO_KEYFRAME_MARGIN)
+                    val end = if (exact.size > 0) exact.offset + exact.size + VIDEO_KEYFRAME_MARGIN else Long.MAX_VALUE
+                    winLen = minOf(end - winStart, VIDEO_KEYFRAME_WINDOW, size - winStart)
                 } else if (mdat != null) {
                     // Sample-table parse failed: estimate by mdat size ratio (fallback, imprecise).
                     val targetByte = (mdat.first + mdat.second / VIDEO_FRAME_DIVISOR)
@@ -1628,7 +1630,12 @@ object Thumbs {
     }
 
     /** [meta] is the complete moov box (including its own 8-byte header). Parses trak/mdia/stbl to find the video track's sample tables (stts: time→sample #; stss: sync sample table; stsc/stco (or co64): sample→chunk→file offset; stsz: sample size) and precisely computes the byte offset of the keyframe closest to [targetTimeUs] in the file — cross-checked against real keyframe positions pulled by ffprobe, matches exactly. Returns null if the structure doesn't support it (missing box, multi-track selection failed, etc.); caller falls back to the older ratio-estimation fallback. */
-    internal fun findKeyframeOffset(meta: ByteArray, targetTimeUs: Long): Long? = runCatching {
+    internal fun findKeyframeOffset(meta: ByteArray, targetTimeUs: Long): Long? = findKeyframe(meta, targetTimeUs)?.offset
+
+    /** Where a keyframe is in the file; [size] is 0 when the sample table does not say. */
+    internal class Keyframe(val offset: Long, val size: Long)
+
+    internal fun findKeyframe(meta: ByteArray, targetTimeUs: Long): Keyframe? = runCatching {
         val top = mBoxChildren(meta, 8, meta.size)
         val trak = top.filter { it.type == "trak" }.firstOrNull { isVideoTrak(meta, it) } ?: return null
         val mdia = mBoxChildren(meta, trak.bodyStart, trak.end).first { it.type == "mdia" }
@@ -1650,7 +1657,14 @@ object Thumbs {
         val sampleIndex1 = sampleIndexAtTime(meta, stts, targetSampleTime)
         val syncIndex1 = if (stss != null) nearestSyncSample(meta, stss, sampleIndex1) else sampleIndex1
         byteOffsetForSample(meta, stsc, stco, co64, stsz, syncIndex1)
+            ?.let { Keyframe(it, stsz?.let { box -> sampleSize(meta, box, syncIndex1) } ?: 0L) }
     }.getOrNull()
+
+    /** stsz: one size for all samples, or a table of sizes. */
+    private fun sampleSize(meta: ByteArray, stsz: MBox, sampleIndex1: Long): Long {
+        val common = readU32(meta, stsz.bodyStart + 4)
+        return if (common != 0L) common else readU32(meta, stsz.bodyStart + 12 + ((sampleIndex1 - 1) * 4).toInt())
+    }
 
     /** [trakHead] holds bytes from the very start of a trak box and may be truncated ([VIDEO_TRAK_PROBE]) — hdlr sits a few hundred bytes in, and [mBoxChildren] clamps children to what is present. */
     private fun isVideoTrak(trakHead: ByteArray): Boolean =
@@ -1692,7 +1706,7 @@ object Thumbs {
         return idx - 1
     }
 
-    /** stss (sync sample table, ascending 1-based sample-number list): find the largest sample number <= target (i.e. the nearest preceding keyframe); if the target is earlier than the first keyframe, use the first. */
+    /** stss (sync sample table, ascending 1-based sample-number list): the keyframe closest to the target on either side, because that is the one OPTION_CLOSEST_SYNC decodes. Counted in samples, not time: with a variable frame rate this can pick the neighbour, which the data source then reads on demand. */
     private fun nearestSyncSample(meta: ByteArray, stss: MBox, sampleIndex1: Long): Long {
         var p = stss.bodyStart + 4
         val count = readU32(meta, p).toInt()
@@ -1701,7 +1715,8 @@ object Thumbs {
         repeat(count) {
             val s = readU32(meta, p)
             p += 4
-            if (s <= sampleIndex1) best = s else return if (best >= 0) best else s
+            if (s <= sampleIndex1) best = s
+            else return if (best >= 0 && sampleIndex1 - best <= s - sampleIndex1) best else s
         }
         return if (best >= 0) best else sampleIndex1
     }

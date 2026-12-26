@@ -113,6 +113,16 @@
     would download, and `ffmpeg -ss` a frame out of both. `du` then reports the real
     network cost (51 MB vs 18 MB) and the two PNGs' md5 must match. They did.
 
+- **Network MP4 thumbnails: fetch one frame** (2026-12-24): the keyframe window was a fixed 8 MB,
+  while the frames in short 1080p clips are 50–320 KB. `stsz` holds the frame's size, so
+  `findKeyframe` returns it and only that frame plus a margin is fetched. With moov at the tail
+  another 8 MB came from the start of the file, only for the time-0 fallback; now 256 KB for
+  container detection, and the data source reads the rest on demand if that fallback runs. For
+  the same reason `nearestSyncSample` must agree with `OPTION_CLOSEST_SYNC` (nearest on
+  **either** side): the big window used to hide that we located the preceding one. Calculated
+  from the sample tables of 100 such files: about 815 MB before, 72 MB after.
+  `ThumbnailDownloadTest` covers this.
+
 - **Waveform contrast (★ 2026-07-23)**: `Waveform.normalize()` once used `sqrt(rms/max)` to
   "smooth" the dynamic range, with the side effect that quiet passages were stretched almost
   as tall as loud ones, making the waveform look flat and featureless. When changing a
