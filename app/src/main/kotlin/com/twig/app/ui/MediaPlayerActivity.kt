@@ -138,9 +138,20 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
      */
     private var remote: RemoteProgress? = null
 
-    /** Series queue (episodes of the same show, in order); empty when not computable, in which case the two buttons are not shown. */
+    /** What previous / next go through, in order: episodes of the same show, or the whole folder (see
+     *  [isEpisodeQueue]); empty when not computable, in which case the two buttons are not shown. */
     private var queue: List<XFile> = emptyList()
     private var queueIndex = -1
+
+    /**
+     * False when [queue] is simply every video of the folder ([Prefs.folderVideoQueue]). Being in the
+     * same folder does not make a series, so the queue then drives no auto-next, opening/ending marks,
+     * "next episode" record or series key, and a loop choice stays with its own video.
+     */
+    private var isEpisodeQueue = true
+
+    /** The folder's videos as the pane showed them, handed over by [start]; null when unknown. */
+    private var folderVideos: List<XFile>? = null
     private var skipMarks = EpisodeSkip()
     private var headApplied = false
     private var skippedEnding = false
@@ -254,6 +265,8 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val handedOver = pendingFolderVideos
+        pendingFolderVideos = null
         b = ActivityMediaPlayerBinding.inflate(layoutInflater)
         setContentView(b.root)
         applySubtitleAppearance()
@@ -267,6 +280,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         // judged false (no surface bound, only sound remains), and MediaSources's `twig:///media.<ext>`
         // also loses its extension (container recognition degrades to sniff order)
         file = XFile(scheme, path, isDir = false, size = size, displayName = name)
+        folderVideos = handedOver?.takeIf { indexInQueue(it) >= 0 }
         isVideo = when (intent.getStringExtra(EXTRA_FALLBACK_MIME)) {
             "audio/*" -> false
             "video/*" -> true
@@ -1272,7 +1286,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
             // Number-only files have no show prefix; scope their choices to the directory.
             "${f.scheme}|${if (it.prefix.isEmpty()) "@${f.parentPath}" else it.prefix}"
         }
-            ?: queue.firstOrNull()?.let { "${it.scheme}|${it.path}" }
+            ?: queue.firstOrNull()?.takeIf { isEpisodeQueue }?.let { "${it.scheme}|${it.path}" }
 
     private fun memoKeys() = MediaPrefStore.fileKey(file) to seriesKey?.let { MediaPrefStore.seriesKey(it) }
 
@@ -1859,35 +1873,62 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
      *
      * If it can't be computed, keep an empty queue and don't show the two buttons — better
      * no button than a button that does something random when tapped.
+     *
+     * With [Prefs.folderVideoQueue] on, sources other than media servers use the whole folder
+     * instead: the list the pane handed over, or a fresh listing when there is none (the activity
+     * was recreated, or opened from outside a pane).
      */
     private fun loadQueue() {
+        val folder = usesFolderQueue()
+        val shown = folderVideos
+        if (folder && shown != null) return applyQueue(shown, episodes = false)
         Thread {
-            val q = runCatching { computeQueue() }.getOrElse { e ->
+            val q = runCatching { if (folder) listFolderVideos() else computeQueue() }.getOrElse { e ->
                 android.util.Log.w("twig", "player: queue failed: ${e.message}")
                 emptyList()
             }
-            val idx = q.indexOfFirst { it.scheme == file.scheme && it.path == file.path }
             runOnUiThread {
                 // The user may have manually skipped an episode before we finished computing;
                 // in that case don't overwrite with this stale result
                 if (isFinishing || isDestroyed || queue.isNotEmpty()) return@runOnUiThread
-                if (idx < 0) return@runOnUiThread // current episode not in the queue = bad computation, treat as none
-                queue = q
-                queueIndex = idx
-                syncQueueButtons()
-                adoptSeriesKey(q)
-                loadSkipMarks()
+                applyQueue(q, episodes = !folder)
             }
         }.apply { isDaemon = true; name = "twig-queue" }.start()
     }
 
+    private fun applyQueue(q: List<XFile>, episodes: Boolean) {
+        val idx = indexInQueue(q)
+        if (idx < 0) return // current video not in the queue = bad computation, treat as none
+        queue = q
+        queueIndex = idx
+        isEpisodeQueue = episodes
+        syncQueueButtons()
+        adoptSeriesKey(q)
+        loadSkipMarks()
+    }
+
+    private fun indexInQueue(q: List<XFile>): Int = q.indexOfFirst { it.scheme == file.scheme && it.path == file.path }
+
+    private fun usesFolderQueue(): Boolean = Prefs.folderVideoQueue(this) &&
+        runCatching { FsRegistry.of(file) }.getOrNull() !is com.twig.core.EpisodeSeries
+
     private fun computeQueue(): List<XFile> {
         val fs = runCatching { FsRegistry.of(file) }.getOrNull() ?: return emptyList()
         (fs as? com.twig.core.EpisodeSeries)?.episodesOf(file)?.let { return it }
+        return com.twig.app.Episodes.queueOf(file, listSiblingVideos(fs))
+    }
+
+    /** Without a pane there is no order to follow, so use the default one: natural order by name. */
+    private fun listFolderVideos(): List<XFile> {
+        val showHidden = Prefs.showHidden(this)
+        return com.twig.app.SortSpec().sort(
+            listSiblingVideos(FsRegistry.of(file)).filter { showHidden || !it.name.startsWith(".") })
+    }
+
+    private fun listSiblingVideos(fs: com.twig.core.FileSystem): List<XFile> {
         val parent = runCatching { fs.resolve(file.parentPath) }.getOrNull() ?: return emptyList()
-        val sibs = runCatching { fs.list(parent) }.getOrNull()
-            ?.filter { !it.isDir && OpenFiles.isVideo(it) } ?: return emptyList()
-        return com.twig.app.Episodes.queueOf(file, sibs)
+        return runCatching { fs.list(parent) }.getOrNull()
+            ?.filter { !it.isDir && OpenFiles.isVideo(it) } ?: emptyList()
     }
 
     /** When there's no previous/next episode in the queue, hide the corresponding button to avoid dead taps. */
@@ -1895,8 +1936,12 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         val has = queueIndex >= 0 && queue.size > 1
         b.btnPrev.visibility = if (has && queueIndex > 0) View.VISIBLE else View.INVISIBLE
         b.btnNext.visibility = if (has && queueIndex < queue.size - 1) View.VISIBLE else View.INVISIBLE
-        b.btnSkipHead.visibility = if (has) View.VISIBLE else View.GONE
-        b.btnSkipTail.visibility = if (has) View.VISIBLE else View.GONE
+        b.btnPrev.contentDescription = getString(
+            if (isEpisodeQueue) R.string.player_prev_episode else R.string.player_prev_video)
+        b.btnNext.contentDescription = getString(
+            if (isEpisodeQueue) R.string.player_next_episode else R.string.player_next_video)
+        b.btnSkipHead.visibility = if (has && isEpisodeQueue) View.VISIBLE else View.GONE
+        b.btnSkipTail.visibility = if (has && isEpisodeQueue) View.VISIBLE else View.GONE
         b.controls.post { arrangePlaybackButtons() }
     }
 
@@ -1922,7 +1967,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
     }
 
     private fun skipScope(): String? {
-        if (queue.size < 2 || queueIndex < 0) return null
+        if (!isEpisodeQueue || queue.size < 2 || queueIndex < 0) return null
         return seriesKeyFor(file)?.let { MediaPrefStore.seriesKey(it) }
     }
 
@@ -1983,7 +2028,10 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        manualLoopOverride?.let { outState.putBoolean("loop_video", it) }
+        // Recreation reopens the video of the intent, so another folder video's choice must not follow.
+        if (isEpisodeQueue || file.path == intent.getStringExtra(EXTRA_PATH)) {
+            manualLoopOverride?.let { outState.putBoolean("loop_video", it) }
+        }
         super.onSaveInstanceState(outState)
     }
 
@@ -2025,7 +2073,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         saveProgress()
         if (isVideo && loopVideo) {
             restartVideo(skipOpening = true)
-        } else if (com.twig.app.Prefs.autoNextEpisode(this) && queueIndex in 0 until queue.lastIndex) {
+        } else if (isEpisodeQueue && com.twig.app.Prefs.autoNextEpisode(this) && queueIndex in 0 until queue.lastIndex) {
             playAt(queueIndex + 1)
             return true
         } else if (isVideo) {
@@ -2080,6 +2128,8 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         handler.removeCallbacks(ticker)
         player?.release()
         player = null
+        // A loop choice belongs to one video of a folder, but to the whole sitting for a series.
+        if (!isEpisodeQueue) manualLoopOverride = null
         updateVideoLoop()
         prepared = false
         startedReported = false
@@ -2230,7 +2280,7 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
             if (skippedEnding || p.playbackState == Player.STATE_ENDED) {
                 episodeCompleted = true
                 PlaybackStore.completeEpisode(this, file,
-                    if (queueIndex >= 0) queue.getOrNull(queueIndex + 1) else null)
+                    if (isEpisodeQueue && queueIndex >= 0) queue.getOrNull(queueIndex + 1) else null)
             } else {
                 PlaybackStore.save(this, file, position, dur)
             }
@@ -2313,11 +2363,19 @@ class MediaPlayerActivity : TwigActivity(), SurfaceHolder.Callback {
         private const val EXTRA_HISTORY_CONNECTION = "historyConnection"
         private const val EXTRA_INDEX_SOURCE = "indexSource"
 
-        /** [asVideo]: the user chose "View as video" — treat the file as video whatever its
+        /** In-process one-shot handoff of the folder's videos: a large folder would exceed the
+         * binder transaction limit as an Intent extra. Taken and cleared by onCreate. */
+        @Volatile private var pendingFolderVideos: List<XFile>? = null
+
+        /** [folderVideos]: the folder in pane order, for [Prefs.folderVideoQueue]; null when unknown.
+         *
+         * [asVideo]: the user chose "View as video" — treat the file as video whatever its
          * extension says. An extension no extractor claims leaves the container to sniffing,
          * which is what such a file needs anyway; and there is no episode queue: its siblings are judged
          * by extension, so the file is not among them. */
-        fun start(context: Context, file: XFile, asVideo: Boolean = false, fromStart: Boolean = false) {
+        fun start(context: Context, file: XFile, asVideo: Boolean = false, fromStart: Boolean = false,
+            folderVideos: List<XFile>? = null) {
+            pendingFolderVideos = folderVideos
             context.startActivity(playerIntent(context, file, asVideo, fromStart))
         }
 

@@ -794,6 +794,11 @@
     <string name="media_artists">الفنانون</string>
     <string name="player_prev_episode">الحلقة السابقة</string>
     <string name="player_next_episode">الحلقة التالية</string>
+    <string name="settings_video_queue">الفيديو التالي/السابق</string>
+    <string name="settings_video_queue_episodes">الحلقات فقط</string>
+    <string name="settings_video_queue_folder">كل مقاطع الفيديو في المجلد</string>
+    <string name="player_prev_video">الفيديو السابق</string>
+    <string name="player_next_video">الفيديو التالي</string>
     <string name="settings_auto_next">تشغيل الحلقة التالية تلقائيا</string>
     <string name="settings_auto_next_sum">عند انتهاء الفيديو تابع بالحلقة التالية من المسلسل نفسه</string>
     <string name="settings_section_security">الأمان والنسخ الاحتياطي</string>

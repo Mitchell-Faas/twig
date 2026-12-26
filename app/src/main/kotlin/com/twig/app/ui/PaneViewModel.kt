@@ -1440,6 +1440,11 @@ class PaneViewModel(app: Application) : AndroidViewModel(app) {
         return audios to idx
     }
 
+    /** The videos of [file]'s directory in the order the pane shows them; null when the pane has not listed it. */
+    fun videoSiblings(file: XFile): List<XFile>? =
+        visible(children[siblingsKey(file)]).filter { !it.isDir && OpenFiles.isVideo(it) }
+            .takeIf { l -> l.any { it.path == file.path } }
+
     /** Persistent locations keep their identity; mounted archives/restic get session-only tracks. */
     fun trackFrom(file: XFile): com.twig.app.PlaylistTrack? = when {
         file.scheme == "file" ->

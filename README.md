@@ -529,7 +529,8 @@ all work the same way.
   automatic fallback when a system decoder crashes. Seeking in M2TS can be slow
 - **Episode auto-play**: the queue comes from the server on Jellyfin/Emby, and
   from filename numbering (`SxxExx`, `E01`, bare digits) everywhere else. Previous
-  and next buttons appear only when a queue could actually be worked out
+  and next buttons appear only when a queue could actually be worked out. A setting
+  makes them go through every video of the folder instead, without auto-play
 - **Opening and ending skips** apply to videos recognised as one series with at least
   two episodes; episode numbers need not be consecutive. Tap the opening button at
   the end of the opening, or the ending button at the start of the credits, to remember

@@ -860,6 +860,11 @@
     <string name="media_artists">Artists</string>
     <string name="player_prev_episode">Previous episode</string>
     <string name="player_next_episode">Next episode</string>
+    <string name="player_prev_video">Previous video</string>
+    <string name="player_next_video">Next video</string>
+    <string name="settings_video_queue">Next/previous video</string>
+    <string name="settings_video_queue_episodes">Episodes only</string>
+    <string name="settings_video_queue_folder">All videos in the folder</string>
     <string name="settings_auto_next">Auto-play next episode</string>
     <string name="settings_auto_next_sum">When a video ends, continue with the next episode in the same series</string>
 

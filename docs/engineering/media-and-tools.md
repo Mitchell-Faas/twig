@@ -171,7 +171,14 @@ The available thresholds are 30 seconds, 60 seconds, 2 minutes, 5 minutes, and 1
 Videos with a known positive duration at or below the selected threshold loop automatically.
 The player evaluates the full duration as its timeline becomes available for each video.
 Tapping Loop reverses the effective state and overrides the preference for the rest of
-the player session, including episode changes and activity recreation.
+the player session, including episode changes and activity recreation. In a folder queue
+it applies to the current video only.
+`Prefs.folderVideoQueue` (default off, in `twig_prefs` backups) makes previous/next go through
+every video of the folder instead of recognised episodes. `PaneViewModel.videoSiblings` supplies
+the pane's order through an in-process one-shot slot, because a large folder exceeds the binder
+limit; without it the player lists the parent in natural name order. Such a queue is not a series
+(`isEpisodeQueue` is false): no auto-next, skip marks, pending-next record or queue-derived series
+key. Media servers (`EpisodeSeries`) always keep their own queue.
 Looping repeats the current video before auto-next;
 opening/ending skip marks apply on every pass. With looping off, auto-next follows its
 setting; otherwise playback stays open with controls visible, and Play restarts from zero.

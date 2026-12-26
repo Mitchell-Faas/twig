@@ -794,6 +794,11 @@
     <string name="media_artists">아티스트</string>
     <string name="player_prev_episode">이전 에피소드</string>
     <string name="player_next_episode">다음 에피소드</string>
+    <string name="settings_video_queue">다음/이전 동영상</string>
+    <string name="settings_video_queue_episodes">에피소드만</string>
+    <string name="settings_video_queue_folder">폴더의 모든 동영상</string>
+    <string name="player_prev_video">이전 동영상</string>
+    <string name="player_next_video">다음 동영상</string>
     <string name="settings_auto_next">다음 에피소드 자동 재생</string>
     <string name="settings_auto_next_sum">영상이 끝나면 같은 시리즈의 다음 에피소드를 재생합니다</string>
     <string name="settings_section_security">보안 및 백업</string>

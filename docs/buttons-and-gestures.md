@@ -218,7 +218,7 @@ After opening a video from the file list, tap the picture to show or hide the ti
 | <img src="img/buttons/ic_audio_track.svg" width="32" alt="Video audio track"> Audio track | Choose a track or turn audio off. Unsupported tracks are labelled and cannot be selected. | Turn audio off / restore it, preferring the previous track and otherwise trying an available track. |
 | <img src="img/buttons/ic_scale.svg" width="32" alt="Video scaling"> Picture scaling | Cycle through Best fit → Crop to fill → Stretch. Best fit preserves the aspect ratio and whole picture; Crop preserves the ratio but may hide edges; Stretch may distort the ratio. | — |
 | <img src="img/buttons/ic_rotate_unlock.svg" width="32" alt="Orientation unlocked"> <img src="img/buttons/ic_rotate_lock.svg" width="32" alt="Orientation locked"> Orientation lock | Toggle sensor rotation / lock the current orientation. Rotate to your preferred direction before locking. Applies to this playback only. | — |
-| <img src="img/buttons/ic_skip_prev.svg" width="32" alt="Previous episode"> <img src="img/buttons/ic_skip_next.svg" width="32" alt="Next episode"> Previous / Next episode | Change episodes. Shown only with a recognised episode queue and an episode available in that direction. | — |
+| <img src="img/buttons/ic_skip_prev.svg" width="32" alt="Previous episode"> <img src="img/buttons/ic_skip_next.svg" width="32" alt="Next episode"> Previous / Next episode | Change episodes. Shown only with a recognised episode queue and an episode available in that direction. With Settings → Video playback → Next/previous video set to All videos in the folder, they go through every video of the folder instead. | — |
 | <img src="img/buttons/ic_skip_head.svg" width="32" alt="Mark opening boundary"> Skip opening | If unset, record the current position as the end of the opening; if already set, clear that mark. | — |
 | <img src="img/buttons/ic_skip_tail.svg" width="32" alt="Mark ending boundary"> Skip ending | If unset, record the current position as the start of the ending, stored as remaining duration; if already set, clear that mark. | — |
 
@@ -239,12 +239,13 @@ Use these gestures on the picture area; buttons and the seek bar keep their own 
 
 ### Episodes, opening/ending skips and playback memory
 
-Episode and opening/ending buttons require a recognised queue of at least two episodes. Media servers supply their episode order when available; ordinary directories group videos by episode numbers in filenames. Two arbitrary videos do not necessarily form a series.
+By default, previous/next and opening/ending buttons require a recognised queue of at least two episodes. Media servers supply their episode order when available; ordinary directories group videos by episode numbers in filenames. Two arbitrary videos do not necessarily form a series.
 
 To mark an opening, seek to where the main content starts and tap Skip opening. To mark an ending, seek to the start of the credits and tap Skip ending. The button becomes highlighted and the seek bar shows the marks; tap a marked button again to clear it. **Recording a mark does not immediately seek or change the current playback.** Marks are saved for the series. Subsequent playback skips the recorded opening; reaching the marked ending completes the episode and opens the next one, or closes the player for the final episode. A marked ending advances independently of the auto-next setting.
 
 Settings → Video playback also provides:
 
+- **Next/previous video:** Episodes only (default), or All videos in the folder in the order the file pane shows them. In a folder, videos never advance on their own, the opening/ending buttons are hidden, and Loop applies to the current video only. Media servers keep their episode order.
 - **Auto-play next episode:** controls advancing after a normal episode end.
 - **Playback progress memory:** controls resume for ordinary files; media servers may also own progress. Recent → Continue watching reopens unfinished videos.
 - **Remember audio, subtitles and picture scaling:** reapplies manual choices for the same file or series. A different episode without a matching track or subtitle may not restore that choice.

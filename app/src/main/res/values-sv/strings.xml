@@ -455,4 +455,9 @@
     <string name="media_folders">Mappar</string>
     <string name="settings_entry_menu">Fil- och mappmenyer</string>
     <string name="entry_menu_empty">Inga menyalternativ att visa</string>
+    <string name="settings_video_queue">Nästa/föregående video</string>
+    <string name="settings_video_queue_episodes">Endast avsnitt</string>
+    <string name="settings_video_queue_folder">Alla videor i mappen</string>
+    <string name="player_prev_video">Föregående video</string>
+    <string name="player_next_video">Nästa video</string>
 </resources>

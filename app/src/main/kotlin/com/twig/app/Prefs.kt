@@ -562,6 +562,14 @@ object Prefs {
         sp(ctx).edit().putBoolean("auto_next_ep", on).apply()
     }
 
+    /** Previous / next in the video player: every video of the folder in pane order, or only
+     *  recognised episodes (default). Media servers keep their own episode order either way. */
+    fun folderVideoQueue(ctx: Context): Boolean = sp(ctx).getBoolean("folder_video_queue", false)
+
+    fun setFolderVideoQueue(ctx: Context, on: Boolean) {
+        sp(ctx).edit().putBoolean("folder_video_queue", on).apply()
+    }
+
     fun thumbs(ctx: Context): Boolean = sp(ctx).getBoolean("thumbs_on", false)
 
     fun setThumbs(ctx: Context, on: Boolean) {

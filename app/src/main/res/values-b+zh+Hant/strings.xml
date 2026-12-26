@@ -798,6 +798,11 @@
     <string name="media_artists">藝人</string>
     <string name="player_prev_episode">上一集</string>
     <string name="player_next_episode">下一集</string>
+    <string name="settings_video_queue">上一個/下一個影片</string>
+    <string name="settings_video_queue_episodes">僅劇集</string>
+    <string name="settings_video_queue_folder">資料夾中的所有影片</string>
+    <string name="player_prev_video">上一個影片</string>
+    <string name="player_next_video">下一個影片</string>
     <string name="settings_auto_next">自動播放下一集</string>
     <string name="settings_auto_next_sum">一集播完後接著播同一部劇的下一集</string>
     <string name="settings_section_security">安全與備份</string>

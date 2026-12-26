@@ -825,6 +825,11 @@
     <string name="media_artists">Исполнители</string>
     <string name="player_prev_episode">Предыдущая серия</string>
     <string name="player_next_episode">Следующая серия</string>
+    <string name="settings_video_queue">Следующее/предыдущее видео</string>
+    <string name="settings_video_queue_episodes">Только серии</string>
+    <string name="settings_video_queue_folder">Все видео в папке</string>
+    <string name="player_prev_video">Предыдущее видео</string>
+    <string name="player_next_video">Следующее видео</string>
     <string name="settings_auto_next">Автовоспроизведение следующей серии</string>
     <string name="settings_auto_next_sum">По завершении видео перейти к следующей серии того же сериала</string>
 

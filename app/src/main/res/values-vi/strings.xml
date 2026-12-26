@@ -789,6 +789,11 @@
     <string name="media_artists">Nghệ sĩ</string>
     <string name="player_prev_episode">Tập trước</string>
     <string name="player_next_episode">Tập tiếp</string>
+    <string name="settings_video_queue">Video tiếp theo/trước</string>
+    <string name="settings_video_queue_episodes">Chỉ các tập</string>
+    <string name="settings_video_queue_folder">Tất cả video trong thư mục</string>
+    <string name="player_prev_video">Video trước</string>
+    <string name="player_next_video">Video tiếp theo</string>
     <string name="settings_auto_next">Tự phát tập tiếp</string>
     <string name="settings_auto_next_sum">Khi video kết thúc, phát tập tiếp trong cùng một series</string>
     <string name="settings_section_security">Bảo mật và sao lưu</string>

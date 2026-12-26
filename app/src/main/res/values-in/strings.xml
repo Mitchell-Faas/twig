@@ -766,6 +766,11 @@
     <string name="media_artists">Artis</string>
     <string name="player_prev_episode">Episode sebelumnya</string>
     <string name="player_next_episode">Episode berikutnya</string>
+    <string name="settings_video_queue">Video berikutnya/sebelumnya</string>
+    <string name="settings_video_queue_episodes">Hanya episode</string>
+    <string name="settings_video_queue_folder">Semua video dalam folder</string>
+    <string name="player_prev_video">Video sebelumnya</string>
+    <string name="player_next_video">Video berikutnya</string>
     <string name="settings_auto_next">Putar episode berikutnya otomatis</string>
     <string name="settings_auto_next_sum">Setelah video selesai, lanjut ke episode berikutnya dari seri yang sama</string>
     <string name="settings_section_security">Keamanan dan cadangan</string>

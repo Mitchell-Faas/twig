@@ -552,6 +552,12 @@ class SettingsActivity : TwigActivity() {
             get = { speeds.indexOf((Prefs.longPressSpeed(this) * 100).toInt()).coerceAtLeast(0) },
             set = { Prefs.setLongPressSpeed(this, speeds[it]) },
         )
+        choiceRow(
+            getString(R.string.settings_video_queue),
+            arrayOf(getString(R.string.settings_video_queue_episodes), getString(R.string.settings_video_queue_folder)),
+            get = { if (Prefs.folderVideoQueue(this)) 1 else 0 },
+            set = { Prefs.setFolderVideoQueue(this, it == 1) },
+        )
         switchRow(
             getString(R.string.settings_auto_next), getString(R.string.settings_auto_next_sum),
             get = { Prefs.autoNextEpisode(this) },

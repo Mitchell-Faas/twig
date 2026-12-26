@@ -934,7 +934,8 @@ class PaneFragment : Fragment() {
             OpenDispatch.BuiltIn.BUNDLE -> ApkBundleInstall.start(requireContext(), file)
             OpenDispatch.BuiltIn.AUDIO -> openAudio(file)
             OpenDispatch.BuiltIn.PLAYLIST -> openM3u(file, fromIndex)
-            OpenDispatch.BuiltIn.VIDEO -> MediaPlayerActivity.start(requireContext(), file)
+            OpenDispatch.BuiltIn.VIDEO -> MediaPlayerActivity.start(requireContext(), file,
+                folderVideos = if (com.twig.app.Prefs.folderVideoQueue(requireContext())) viewModel.videoSiblings(file) else null)
             // No built-in viewer: pop the system resolver directly (with "Just once / Always"); if nothing can open it, fall back to the Open as menu.
             else -> if (!OpenFiles.openWith(requireContext(), file)) showOpenAsMenu(file, revealImageOnReturn = revealImageOnReturn)
         }

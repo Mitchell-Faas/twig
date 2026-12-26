@@ -825,6 +825,11 @@
     <string name="media_artists">艺术家</string>
     <string name="player_prev_episode">上一集</string>
     <string name="player_next_episode">下一集</string>
+    <string name="settings_video_queue">上一个/下一个视频</string>
+    <string name="settings_video_queue_episodes">仅剧集</string>
+    <string name="settings_video_queue_folder">文件夹中的所有视频</string>
+    <string name="player_prev_video">上一个视频</string>
+    <string name="player_next_video">下一个视频</string>
     <string name="settings_auto_next">自动播放下一集</string>
     <string name="settings_auto_next_sum">一集播完后接着播同一部剧的下一集</string>
 

@@ -786,6 +786,11 @@
     <string name="media_artists">Sanatçılar</string>
     <string name="player_prev_episode">Önceki bölüm</string>
     <string name="player_next_episode">Sonraki bölüm</string>
+    <string name="settings_video_queue">Sonraki/önceki video</string>
+    <string name="settings_video_queue_episodes">Yalnızca bölümler</string>
+    <string name="settings_video_queue_folder">Klasördeki tüm videolar</string>
+    <string name="player_prev_video">Önceki video</string>
+    <string name="player_next_video">Sonraki video</string>
     <string name="settings_auto_next">Sonraki bölümü otomatik oynat</string>
     <string name="settings_auto_next_sum">Video bitince aynı dizinin sonraki bölümüne geç</string>
     <string name="settings_section_security">Güvenlik ve yedekleme</string>

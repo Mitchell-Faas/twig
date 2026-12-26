@@ -794,6 +794,11 @@
     <string name="media_artists">कलाकार</string>
     <string name="player_prev_episode">पिछला एपिसोड</string>
     <string name="player_next_episode">अगला एपिसोड</string>
+    <string name="settings_video_queue">अगला/पिछला वीडियो</string>
+    <string name="settings_video_queue_episodes">केवल एपिसोड</string>
+    <string name="settings_video_queue_folder">फ़ोल्डर के सभी वीडियो</string>
+    <string name="player_prev_video">पिछला वीडियो</string>
+    <string name="player_next_video">अगला वीडियो</string>
     <string name="settings_auto_next">अगला एपिसोड स्वचालित चलाएँ</string>
     <string name="settings_auto_next_sum">वीडियो समाप्त होने पर उसी सीरीज़ का अगला एपिसोड चलाएँ</string>
     <string name="settings_section_security">सुरक्षा और बैकअप</string>

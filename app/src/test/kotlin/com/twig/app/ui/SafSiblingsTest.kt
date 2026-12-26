@@ -101,6 +101,20 @@ class SafSiblingsTest {
     }
 
     @Test
+    fun `videos follow the pane order and visibility and are unknown for an unlisted folder`() = runTest(dispatcher) {
+        val clips = listOf(child("b 10.mp4"), child("a.jpg"), child("b 2.mkv"), child(".c.mp4"))
+        FsRegistry.register(SafLikeFs(dirUri, clips))
+        assertNull(vm.videoSiblings(clips[0]))
+        expandRoot()
+        assertEquals(listOf("b 2.mkv", "b 10.mp4"), vm.videoSiblings(clips[0])?.map { it.name })
+        assertEquals(
+            vm.state.value.rows.filterIsInstance<PaneViewModel.FileNode>().map { it.file.name }.filter { it.startsWith("b ") },
+            vm.videoSiblings(clips[0])?.map { it.name },
+        )
+        assertNull("a hidden video is not among the ones shown", vm.videoSiblings(clips[3]))
+    }
+
+    @Test
     fun `return from image viewer locates the file using its real SAF parent`() = runTest(dispatcher) {
         expandRoot()
         val before = vm.state.value.rows.map { it.key }

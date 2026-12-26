@@ -768,6 +768,11 @@
     <string name="media_artists">Künstler</string>
     <string name="player_prev_episode">Vorherige Folge</string>
     <string name="player_next_episode">Nächste Folge</string>
+    <string name="settings_video_queue">Nächstes/vorheriges Video</string>
+    <string name="settings_video_queue_episodes">Nur Folgen</string>
+    <string name="settings_video_queue_folder">Alle Videos im Ordner</string>
+    <string name="player_prev_video">Vorheriges Video</string>
+    <string name="player_next_video">Nächstes Video</string>
     <string name="settings_auto_next">Nächste Folge automatisch abspielen</string>
     <string name="settings_auto_next_sum">Nach Videoende nächste Folge derselben Serie abspielen</string>
     <string name="settings_section_security">Sicherheit und Sicherung</string>
